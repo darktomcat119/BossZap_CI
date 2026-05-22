@@ -16,6 +16,7 @@ export interface Subscriber {
   owner_name: string;
   phone: string;
   email: string;
+  address?: string | null;
   status: SubscriberStatus;
   plan?: { id: string; name: string; price: number } | null;
   created_at: string;

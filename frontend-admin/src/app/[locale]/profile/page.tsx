@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { User, Mail, Globe, Lock, Save, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { profileApi } from '@/lib/api';
+import { formatDateBR } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 type Profile = {
@@ -137,7 +138,7 @@ export default function ProfilePage() {
                   {t('role')}: <span className="font-medium text-text-primary">{profile.role}</span>
                 </p>
                 <p className="text-caption text-text-secondary">
-                  {t('memberSince')} {new Date(profile.created_at).toLocaleDateString('pt-BR')}
+                  {t('memberSince')} {formatDateBR(profile.created_at)}
                 </p>
               </div>
             </div>

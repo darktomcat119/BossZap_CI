@@ -13,7 +13,7 @@ import {
   Tooltip,
 } from 'recharts';
 import { metricsApi } from '@/lib/api';
-import { formatBRL } from '@/lib/format';
+import { formatBRL, formatNumberBR } from '@/lib/format';
 import type {
   MetricsOverview,
   UsageStatsResult,
@@ -114,9 +114,9 @@ export default function MetricsPage() {
 
   const stats = overview
     ? [
-        { label: t('totalMessages'), value: totalMessages.toLocaleString(), icon: MessageSquare, color: 'text-blue-600 bg-blue-50' },
-        { label: t('totalAiCalls'), value: totalAiCalls.toLocaleString(), icon: Cpu, color: 'text-purple-600 bg-purple-50' },
-        { label: t('totalPdfs'), value: totalBudgets.toLocaleString(), icon: FileText, color: 'text-amber-600 bg-amber-50' },
+        { label: t('totalMessages'), value: formatNumberBR(totalMessages), icon: MessageSquare, color: 'text-blue-600 bg-blue-50' },
+        { label: t('totalAiCalls'), value: formatNumberBR(totalAiCalls), icon: Cpu, color: 'text-purple-600 bg-purple-50' },
+        { label: t('totalPdfs'), value: formatNumberBR(totalBudgets), icon: FileText, color: 'text-amber-600 bg-amber-50' },
       ]
     : [];
 
@@ -195,8 +195,8 @@ export default function MetricsPage() {
                     <tr key={sub.subscriber_id} className="border-b border-border last:border-0">
                       <td className="px-md py-sm text-text-secondary">{i + 1}</td>
                       <td className="px-md py-sm text-text-primary font-medium">{sub.business_name ?? sub.subscriber_id}</td>
-                      <td className="px-md py-sm text-right text-text-secondary">{sub.total_messages.toLocaleString()}</td>
-                      <td className="px-md py-sm text-right text-text-secondary">{sub.total_ai_calls.toLocaleString()}</td>
+                      <td className="px-md py-sm text-right text-text-secondary">{formatNumberBR(sub.total_messages)}</td>
+                      <td className="px-md py-sm text-right text-text-secondary">{formatNumberBR(sub.total_ai_calls)}</td>
                     </tr>
                   ))}
                 </tbody>

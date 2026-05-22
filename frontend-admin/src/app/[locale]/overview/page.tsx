@@ -12,6 +12,7 @@ import {
 import { GrowthChart } from '@/components/charts/growth-chart';
 import { RevenueChart } from '@/components/charts/revenue-chart';
 import { metricsApi } from '@/lib/api';
+import { formatBRL, formatNumberBR } from '@/lib/format';
 import type {
   MetricsOverview,
   GrowthDataPoint,
@@ -101,29 +102,32 @@ export default function OverviewPage() {
     ? [
         {
           label: t('totalSubscribers'),
-          value: overview.totalSubscribers.toLocaleString(),
+          value: formatNumberBR(overview.totalSubscribers),
           icon: Users,
           color: 'text-info',
           bg: 'bg-info/10',
         },
         {
           label: t('activeSubscribers'),
-          value: overview.activeSubscribers.toLocaleString(),
+          value: formatNumberBR(overview.activeSubscribers),
           icon: UserCheck,
           color: 'text-success',
           bg: 'bg-success/10',
         },
         {
           label: t('monthlyRevenue'),
-          value: new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(overview.revenueThisMonth),
+          value: formatBRL(overview.revenueThisMonth),
           icon: DollarSign,
           color: 'text-secondary',
           bg: 'bg-secondary/10',
         },
         {
           label: t('messagesToday'),
-          value: (overview as MetricsOverview & { messagesToday?: number })
-            .messagesToday?.toLocaleString() ?? '-',
+          value:
+            formatNumberBR(
+              (overview as MetricsOverview & { messagesToday?: number })
+                .messagesToday ?? 0,
+            ),
           icon: MessageSquare,
           color: 'text-primary',
           bg: 'bg-primary/10',

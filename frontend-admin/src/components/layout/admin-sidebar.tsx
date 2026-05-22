@@ -13,6 +13,7 @@ import {
   ScrollText,
   Activity,
   MessageSquare,
+  MessageCircle,
   Bell,
   X,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ const navItems: NavItem[] = [
   { labelKey: 'logs', href: '/logs', icon: ScrollText },
   { labelKey: 'health', href: '/health', icon: Activity },
   { labelKey: 'templates', href: '/templates', icon: MessageSquare },
+  { labelKey: 'whatsappProfile', href: '/whatsapp-profile', icon: MessageCircle },
 ];
 
 type AdminSidebarProps = {

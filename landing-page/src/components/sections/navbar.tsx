@@ -142,18 +142,29 @@ export function Navbar() {
               "bg-[#0a0e1a]/98 backdrop-blur-2xl px-4 py-4 space-y-2"
             }
           >
-            {["features", "how-it-works", "demo", "pricing", "faq"].map(
-              (id) => (
-                <a
-                  key={id}
-                  href={`#${id}`}
-                  onClick={() => setMobileOpen(false)}
-                  className={"block py-3 text-sm text-gray-300 capitalize"}
-                >
-                  {id.replace("-", " ")}
-                </a>
-              ),
-            )}
+            {/* Use the SAME translation keys as the desktop nav above.
+                The previous version rendered the slug directly (e.g.
+                "features" → "Features") which left the mobile menu
+                stuck in English regardless of locale — Janete's audit
+                screenshot showed Portuguese URL + English labels. */}
+            {(
+              [
+                { id: "features", key: "features" },
+                { id: "how-it-works", key: "howItWorks" },
+                { id: "demo", key: "demo" },
+                { id: "pricing", key: "pricing" },
+                { id: "faq", key: "faq" },
+              ] as const
+            ).map(({ id, key }) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                onClick={() => setMobileOpen(false)}
+                className={"block py-3 text-sm text-gray-300"}
+              >
+                {tNav(key)}
+              </a>
+            ))}
             <div
               className={"pt-3 border-t border-white/10 flex flex-col gap-2"}
             >

@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Plus, Pencil, X, Users, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { plansApi } from '@/lib/api';
+import { formatNumberBR } from '@/lib/format';
 import type { Plan, PlanFormData } from '@/lib/types';
 
 const extract = (res: any) => res?.data ?? res;
@@ -207,13 +208,13 @@ export default function PlansPage() {
                     <div className="flex justify-between">
                       <span>{t('maxMessages')}</span>
                       <span className="font-medium text-text-primary">
-                        {plan.max_messages_per_month === -1 ? '∞' : plan.max_messages_per_month.toLocaleString()}
+                        {plan.max_messages_per_month === -1 ? '∞' : formatNumberBR(plan.max_messages_per_month)}
                       </span>
                     </div>
                     <div className="flex justify-between">
                       <span>{t('maxAiCalls')}</span>
                       <span className="font-medium text-text-primary">
-                        {plan.max_ai_calls_per_month === -1 ? '∞' : plan.max_ai_calls_per_month.toLocaleString()}
+                        {plan.max_ai_calls_per_month === -1 ? '∞' : formatNumberBR(plan.max_ai_calls_per_month)}
                       </span>
                     </div>
                     <div className="flex justify-between">

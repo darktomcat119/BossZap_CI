@@ -7,6 +7,7 @@ import { Search, X, ChevronLeft, ChevronRight, RefreshCw, AlertTriangle, Copy, C
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { subscribersApi } from '@/lib/api';
+import { formatDateBR } from '@/lib/format';
 import type { Subscriber, PaginatedResponse } from '@/lib/types';
 
 const PAGE_SIZE = 8;
@@ -100,6 +101,18 @@ export default function SubscribersPage() {
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  // Inline edit state for the detail panel. Janete's May 21 ask: admin
+  // needs to backfill email / owner / business name / address that the
+  // user skipped during onboarding.
+  const [editMode, setEditMode] = useState(false);
+  const [editForm, setEditForm] = useState<{
+    business_name: string;
+    owner_name: string;
+    email: string;
+    address: string;
+  }>({ business_name: '', owner_name: '', email: '', address: '' });
+  const [savingEdit, setSavingEdit] = useState(false);
+
   const [subscribers, setSubscribers] = useState<Subscriber[]>([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -179,6 +192,36 @@ export default function SubscribersPage() {
 
   const handleViewLogs = (id: string) => {
     window.open(`/${locale}/logs?subscriber=${id}`, '_blank');
+  };
+
+  const startEdit = (s: Subscriber) => {
+    setEditForm({
+      business_name: s.business_name ?? '',
+      owner_name: s.owner_name ?? '',
+      email: s.email ?? '',
+      address: s.address ?? '',
+    });
+    setEditMode(true);
+  };
+
+  const saveEdit = async () => {
+    if (!selectedId) return;
+    setSavingEdit(true);
+    try {
+      await subscribersApi.update(selectedId, {
+        business_name: editForm.business_name.trim(),
+        owner_name: editForm.owner_name.trim(),
+        email: editForm.email.trim(),
+        address: editForm.address.trim(),
+      });
+      await fetchData();
+      setEditMode(false);
+      toast.success(tc('save') ?? 'Saved');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('actionFailed'));
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   const selected = subscribers.find((s) => s.id === selectedId);
@@ -269,7 +312,7 @@ export default function SubscribersPage() {
                           </span>
                         </td>
                         <td className="px-md py-sm text-text-secondary">{sub.plan?.name ?? '-'}</td>
-                        <td className="px-md py-sm text-text-secondary">{new Date(sub.created_at).toLocaleDateString()}</td>
+                        <td className="px-md py-sm text-text-secondary">{formatDateBR(sub.created_at)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -294,7 +337,7 @@ export default function SubscribersPage() {
                   <p className="text-caption text-text-secondary">{sub.phone}</p>
                   <div className="flex justify-between text-caption text-text-secondary">
                     <span>{sub.plan?.name ?? '-'}</span>
-                    <span>{new Date(sub.created_at).toLocaleDateString()}</span>
+                    <span>{formatDateBR(sub.created_at)}</span>
                   </div>
                 </div>
               ))}
@@ -347,50 +390,148 @@ export default function SubscribersPage() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-md space-y-md">
-              {([
-                [tc('name'), displayName(selected)],
-                [t('phone'), selected.phone],
-                [tc('email') ?? 'Email', selected.email],
-                [t('plan'), selected.plan?.name ?? '-'],
-                [t('joined'), new Date(selected.created_at).toLocaleDateString()],
-              ] as [string, string][]).map(([label, val]) => (
-                <div key={label}>
-                  <p className="text-caption text-text-secondary">{label}</p>
-                  <p className="text-body font-medium text-text-primary">{val}</p>
-                </div>
-              ))}
-              <div>
-                <p className="text-caption text-text-secondary">{tc('status')}</p>
-                <span className={cn('inline-block px-2 py-0.5 rounded-full text-caption font-medium', statusColors[selected.status] ?? 'bg-gray-100 text-gray-600')}>
-                  {tc(selected.status) ?? selected.status}
-                </span>
-              </div>
+              {editMode ? (
+                <>
+                  {/* Edit form — Janete's May 21 ask: admin can now
+                      backfill data the user skipped at onboarding. */}
+                  {(
+                    [
+                      ['business_name', t('businessName') ?? 'Business name'],
+                      ['owner_name', t('ownerName') ?? 'Owner'],
+                      ['email', tc('email')],
+                      ['address', t('address') ?? 'Address'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <div key={key}>
+                      <label className="text-caption text-text-secondary block mb-1">
+                        {label}
+                      </label>
+                      <input
+                        type={key === 'email' ? 'email' : 'text'}
+                        value={editForm[key]}
+                        onChange={(e) =>
+                          setEditForm((f) => ({ ...f, [key]: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 rounded-button border border-border bg-surface text-body focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                        placeholder={key === 'email' ? 'cliente@exemplo.com' : ''}
+                      />
+                    </div>
+                  ))}
+                  <p className="text-caption text-text-secondary">
+                    {tc('phone')}:{' '}
+                    <span className="font-medium text-text-primary">
+                      {selected.phone}
+                    </span>
+                    <br />
+                    <span className="text-text-muted">
+                      {t('phoneNotEditableHere') ??
+                        'Phone is the WhatsApp identifier — changes via SQL only.'}
+                    </span>
+                  </p>
+                </>
+              ) : (
+                <>
+                  {(
+                    [
+                      [tc('name'), displayName(selected)],
+                      [tc('phone'), selected.phone],
+                      [tc('email'), selected.email ?? '—'],
+                      [t('plan'), selected.plan?.name ?? '-'],
+                      [t('joined'), formatDateBR(selected.created_at)],
+                    ] as [string, string][]
+                  ).map(([label, val]) => (
+                    <div key={label}>
+                      <p className="text-caption text-text-secondary">{label}</p>
+                      <p className="text-body font-medium text-text-primary">{val}</p>
+                    </div>
+                  ))}
+                  <div>
+                    <p className="text-caption text-text-secondary">{tc('status')}</p>
+                    <span
+                      className={cn(
+                        'inline-block px-2 py-0.5 rounded-full text-caption font-medium',
+                        statusColors[selected.status] ?? 'bg-gray-100 text-gray-600',
+                      )}
+                    >
+                      {tc(selected.status) ?? selected.status}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
             <div className="p-md border-t border-border space-y-sm">
-              <div className="flex gap-sm">
-                {selected.status !== 'active' && (
-                  <button disabled={actionLoading} onClick={() => requestAction(selected.id, 'activate')}
-                    className="flex-1 py-2 rounded-button bg-green-600 text-white text-body font-medium hover:bg-green-700 transition-colors disabled:opacity-50">{tc('activate')}</button>
-                )}
-                {selected.status === 'active' && (
-                  <button disabled={actionLoading} onClick={() => requestAction(selected.id, 'suspend')}
-                    className="flex-1 py-2 rounded-button bg-amber-500 text-white text-body font-medium hover:bg-amber-600 transition-colors disabled:opacity-50">{t('suspend')}</button>
-                )}
-                {selected.status !== 'cancelled' && selected.status !== 'inactive' && (
-                  <button disabled={actionLoading} onClick={() => requestAction(selected.id, 'deactivate')}
-                    className="flex-1 py-2 rounded-button bg-red-600 text-white text-body font-medium hover:bg-red-700 transition-colors disabled:opacity-50">{t('cancel')}</button>
-                )}
-              </div>
-              <div className="flex gap-sm">
-                <button disabled={actionLoading} onClick={() => handleResetPassword(selected.id)}
-                  className="flex-1 py-2 rounded-button bg-surface border border-border text-body font-medium text-text-primary hover:bg-background transition-colors disabled:opacity-50">
-                  {t('resetPassword')}
-                </button>
-                <button onClick={() => handleViewLogs(selected.id)}
-                  className="flex-1 py-2 rounded-button bg-surface border border-border text-body font-medium text-text-primary hover:bg-background transition-colors">
-                  {t('viewLogs')}
-                </button>
-              </div>
+              {editMode ? (
+                <div className="flex gap-sm">
+                  <button
+                    disabled={savingEdit}
+                    onClick={() => setEditMode(false)}
+                    className="flex-1 py-2 rounded-button bg-surface border border-border text-body font-medium text-text-primary hover:bg-background transition-colors disabled:opacity-50"
+                  >
+                    {tc('cancel')}
+                  </button>
+                  <button
+                    disabled={savingEdit}
+                    onClick={saveEdit}
+                    className="flex-1 py-2 rounded-button bg-primary text-white text-body font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
+                  >
+                    {savingEdit ? tc('loading') : tc('save')}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex gap-sm">
+                    {selected.status !== 'active' && (
+                      <button
+                        disabled={actionLoading}
+                        onClick={() => requestAction(selected.id, 'activate')}
+                        className="flex-1 py-2 rounded-button bg-green-600 text-white text-body font-medium hover:bg-green-700 transition-colors disabled:opacity-50"
+                      >
+                        {tc('activate')}
+                      </button>
+                    )}
+                    {selected.status === 'active' && (
+                      <button
+                        disabled={actionLoading}
+                        onClick={() => requestAction(selected.id, 'suspend')}
+                        className="flex-1 py-2 rounded-button bg-amber-500 text-white text-body font-medium hover:bg-amber-600 transition-colors disabled:opacity-50"
+                      >
+                        {t('suspend')}
+                      </button>
+                    )}
+                    {selected.status !== 'cancelled' &&
+                      selected.status !== 'inactive' && (
+                        <button
+                          disabled={actionLoading}
+                          onClick={() => requestAction(selected.id, 'deactivate')}
+                          className="flex-1 py-2 rounded-button bg-red-600 text-white text-body font-medium hover:bg-red-700 transition-colors disabled:opacity-50"
+                        >
+                          {t('cancel')}
+                        </button>
+                      )}
+                  </div>
+                  <div className="flex gap-sm">
+                    <button
+                      onClick={() => startEdit(selected)}
+                      className="flex-1 py-2 rounded-button bg-surface border border-border text-body font-medium text-text-primary hover:bg-background transition-colors"
+                    >
+                      {tc('edit')}
+                    </button>
+                    <button
+                      disabled={actionLoading}
+                      onClick={() => handleResetPassword(selected.id)}
+                      className="flex-1 py-2 rounded-button bg-surface border border-border text-body font-medium text-text-primary hover:bg-background transition-colors disabled:opacity-50"
+                    >
+                      {t('resetPassword')}
+                    </button>
+                    <button
+                      onClick={() => handleViewLogs(selected.id)}
+                      className="flex-1 py-2 rounded-button bg-surface border border-border text-body font-medium text-text-primary hover:bg-background transition-colors"
+                    >
+                      {t('viewLogs')}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </>

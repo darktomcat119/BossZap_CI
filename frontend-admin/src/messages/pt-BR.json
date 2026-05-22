@@ -1,6 +1,11 @@
 {
+  "charts": {
+    "revenueLabel": "Receita"
+  },
   "common": {
     "appName": "BossZap Admin",
+    "email": "E-mail",
+    "phone": "Telefone",
     "loading": "Carregando...",
     "save": "Salvar",
     "cancel": "Cancelar",
@@ -59,7 +64,8 @@
     "metrics": "Metricas",
     "logs": "Registros",
     "health": "Saude do Sistema",
-    "templates": "Modelos HSM"
+    "templates": "Modelos HSM",
+    "whatsappProfile": "Perfil WhatsApp"
   },
   "auth": {
     "brandTitle": "BossZap Admin",

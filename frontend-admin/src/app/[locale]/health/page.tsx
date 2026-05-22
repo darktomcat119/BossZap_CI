@@ -6,7 +6,7 @@ import { Database, Server, MessageSquare, Brain, RefreshCw, Trash2, AlertCircle 
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { healthApi } from '@/lib/api';
-import { formatServiceStatus, formatWorkerState } from '@/lib/format';
+import { formatServiceStatus, formatWorkerState, formatDateTimeBR } from '@/lib/format';
 import type { ServiceHealth, ServiceStatus, QueueMetrics, WorkerInfo, WorkerState, FailedJob } from '@/lib/types';
 
 const extract = (res: any) => res?.data ?? res;
@@ -254,7 +254,7 @@ export default function HealthPage() {
                         </td>
                         <td className="px-md py-sm text-text-secondary">{worker.uptime}</td>
                         <td className="px-md py-sm text-text-secondary text-caption">
-                          {new Date(worker.lastHeartbeat).toLocaleString()}
+                          {formatDateTimeBR(worker.lastHeartbeat)}
                         </td>
                       </tr>
                     ))}
@@ -325,7 +325,7 @@ export default function HealthPage() {
                     <span className="text-caption text-text-secondary">{job.attemptsMade} {t('attemptsLabel')}</span>
                   </div>
                   <span className="text-caption text-text-secondary">
-                    {new Date(job.failed_at).toLocaleString('pt-BR')}
+                    {formatDateTimeBR(job.failed_at)}
                   </span>
                 </div>
                 <p className="text-caption text-red-700 font-mono break-all">{job.failedReason}</p>

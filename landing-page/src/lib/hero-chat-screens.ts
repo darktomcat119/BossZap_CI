@@ -35,8 +35,13 @@ export const heroChatScreens = [
       {
         position: "top-left" as const,
         icon: "pdf" as const,
-        title: "Orçamento enviado",
-        subtitle: "PDF gerado automaticamente",
+        // Janete (May 19 audit): the old copy "Orçamento enviado /
+        // PDF gerado automaticamente" implied BossZap sends the PDF
+        // to the end customer automatically — it doesn't. The bot
+        // delivers the PDF to the subscriber here in this chat; the
+        // subscriber forwards it. Made the badge match that.
+        title: "Orçamento pronto",
+        subtitle: "PDF gerado em segundos",
         appearsAfterMessage: 1,
       },
       {
@@ -70,15 +75,20 @@ export const heroChatScreens = [
       {
         id: 3,
         type: "sent" as const,
-        text: "Manda pra ele",
+        text: "Pode gerar",
         time: "11:41",
       },
       {
         id: 4,
         type: "received" as const,
+        // Honesty fix: the bot returns the PDF to the SUBSCRIBER
+        // here in chat (so they can forward to the customer).
+        // Old copy "PDF enviado para Sr. Silva pelo WhatsApp!" was
+        // misleading per Janete's May 19 feedback.
         text:
-          "PDF enviado para Sr. Silva pelo WhatsApp! 📄\n" +
-          "Total: R$1.850,00",
+          "📄 PDF do orçamento pronto!\n" +
+          "Total: R$1.850,00\n\n" +
+          "É só encaminhar pro Sr. Silva. 😊",
         time: "11:41",
       },
     ],
@@ -93,7 +103,7 @@ export const heroChatScreens = [
       {
         position: "bottom-right" as const,
         icon: "pdf" as const,
-        title: "PDF enviado",
+        title: "PDF pronto",
         subtitle: "Com sua marca",
         appearsAfterMessage: 3,
       },

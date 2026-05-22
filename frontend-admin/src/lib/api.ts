@@ -73,6 +73,59 @@ export const subscribersApi = {
   deactivate: (id: string) => request(`/subscribers/${id}/deactivate`, { method: 'PATCH' }),
   resetPassword: (id: string) => request(`/subscribers/${id}/reset-password`, { method: 'POST' }),
   getLogs: (id: string, page = 1) => request(`/subscribers/${id}/logs?page=${page}&limit=50`),
+  // Patch identity fields (email, business_name, owner_name, address).
+  // Janete's May 21 ask: admin needs to backfill data the user skipped
+  // during onboarding.
+  update: (
+    id: string,
+    data: {
+      business_name?: string;
+      owner_name?: string;
+      email?: string;
+      address?: string;
+    },
+  ) => request(`/subscribers/${id}`, { method: 'PATCH', body: data }),
+};
+
+// ── WhatsApp Business Profile ──
+// Reads / patches Meta's whatsapp_business_profile for the BossZap bot.
+// Janete's May 21 ask: "How can we add a photo and a fixed name to our
+// Bosszap profile, like large companies already do."
+export type WhatsappVertical =
+  | 'UNDEFINED'
+  | 'AUTO'
+  | 'BEAUTY'
+  | 'APPAREL'
+  | 'EDU'
+  | 'ENTERTAIN'
+  | 'EVENT_PLAN'
+  | 'FINANCE'
+  | 'GROCERY'
+  | 'GOVT'
+  | 'HOTEL'
+  | 'HEALTH'
+  | 'NONPROFIT'
+  | 'PROF_SERVICES'
+  | 'RETAIL'
+  | 'TRAVEL'
+  | 'RESTAURANT'
+  | 'NOT_A_BIZ'
+  | 'OTHER';
+
+export interface WhatsappProfile {
+  about?: string | null;
+  address?: string | null;
+  description?: string | null;
+  email?: string | null;
+  vertical?: WhatsappVertical | null;
+  websites?: string[] | null;
+  profile_picture_url?: string | null;
+}
+
+export const whatsappProfileApi = {
+  get: () => request('/whatsapp-profile') as Promise<WhatsappProfile>,
+  update: (data: Partial<WhatsappProfile>) =>
+    request('/whatsapp-profile', { method: 'PATCH', body: data }) as Promise<WhatsappProfile>,
 };
 
 // ── Plans ──

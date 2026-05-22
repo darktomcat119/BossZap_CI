@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, RefreshCw, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { logsApi } from '@/lib/api';
-import { formatAuditAction } from '@/lib/format';
+import { formatAuditAction, formatDateTimeBR } from '@/lib/format';
 import type { AuditLog, PaginatedResponse } from '@/lib/types';
 
 const extract = (res: any) => res?.data ?? res;
@@ -212,7 +212,7 @@ export default function LogsPage() {
                         )}
                       </td>
                       <td className="px-md py-sm text-text-secondary text-caption">
-                        {new Date(log.created_at).toLocaleString()}
+                        {formatDateTimeBR(log.created_at)}
                       </td>
                       <td className="px-md py-sm text-text-primary">{getSubscriberName(log)}</td>
                       <td className="px-md py-sm">
@@ -256,7 +256,7 @@ export default function LogsPage() {
                       {formatAuditAction(log.action)}
                     </span>
                     <span className="text-caption text-text-secondary">
-                      {new Date(log.created_at).toLocaleString()}
+                      {formatDateTimeBR(log.created_at)}
                     </span>
                   </div>
                   <p className="text-body text-text-primary font-medium">{getSubscriberName(log)}</p>

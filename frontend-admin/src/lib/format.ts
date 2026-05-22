@@ -110,3 +110,70 @@ export function formatAuditAction(action: string | null | undefined): string {
   if (!action) return '—';
   return AUDIT_ACTION_LABELS[action.toLowerCase()] ?? action;
 }
+
+/**
+ * ─── Date / time formatters ──────────────────────────────────────
+ * Janete (May 18 audit) asked for everything in BR format:
+ * dd/MM/yyyy for full dates, MM/yyyy for chart axes/aggregate
+ * columns. Always pt-BR locale regardless of admin's selected
+ * UI language — these are operational reports, not customer
+ * communication.
+ */
+
+/** dd/MM/yyyy — used in rows where the day matters. */
+export function formatDateBR(value: Date | string | null | undefined): string {
+  if (!value) return '—';
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
+/** dd/MM/yyyy HH:mm — for logs and worker heartbeats. */
+export function formatDateTimeBR(
+  value: Date | string | null | undefined,
+): string {
+  if (!value) return '—';
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/**
+ * MM/yyyy — for chart axes and aggregate columns where day-level
+ * detail is noise. Accepts both ISO date strings ("2026-05-01"),
+ * pre-formatted "YYYY-MM", and Date objects. Falls back to the raw
+ * value if unparseable so a chart never blanks the tick.
+ */
+export function formatMonthYearBR(
+  value: Date | string | null | undefined,
+): string {
+  if (!value) return '—';
+  // Already in "YYYY-MM" form? Convert in-place to avoid a TZ shift.
+  if (typeof value === 'string' && /^\d{4}-\d{2}$/.test(value)) {
+    const [y, m] = value.split('-');
+    return `${m}/${y}`;
+  }
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleDateString('pt-BR', {
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
+/** Numeric values without currency, BR locale (e.g. message counts). */
+export function formatNumberBR(value: number | null | undefined): string {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) return '0';
+  return new Intl.NumberFormat('pt-BR').format(n);
+}
