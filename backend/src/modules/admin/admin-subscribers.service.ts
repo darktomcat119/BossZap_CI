@@ -12,6 +12,7 @@ import {
   ConversationHistory,
 } from '../../database/entities';
 import { AdminSubscriberFiltersDto } from './dto/admin-subscriber-filters.dto';
+import { signS3GetUrl } from '../../common/s3.util';
 
 export interface PaginatedResult<T> {
   data: T[];
@@ -97,6 +98,14 @@ export class AdminSubscribersService {
 
     const [data, total] = await qb.getManyAndCount();
 
+    // `logo_url` is stored as a bare S3 key — sign a fresh GET URL so the
+    // admin UI can render it (the bucket has Block Public Access on).
+    await Promise.all(
+      data.map(async (s) => {
+        s.logo_url = await signS3GetUrl(s.logo_url);
+      }),
+    );
+
     return {
       data,
       total,
@@ -130,6 +139,8 @@ export class AdminSubscribersService {
     if (!subscriber) {
       throw new NotFoundException(`Subscriber ${id} not found`);
     }
+
+    subscriber.logo_url = await signS3GetUrl(subscriber.logo_url);
 
     const subscription = await this.subscriptionRepo.findOne({
       where: { subscriber_id: id },
@@ -194,6 +205,53 @@ export class AdminSubscribersService {
     return saved;
   }
 
+  /**
+   * Admin-side patch for a subscriber's identity fields. Janete's May
+   * 21 ask: subscribers who skipped the email step during onboarding
+   * (or any field that needs correcting) need an admin-editable form
+   * here. Only updates fields that are explicitly present in the dto
+   * — undefined keys are left alone.
+   *
+   * Phone is special: it's the WhatsApp unique key, so we never
+   * accept a phone update from the admin UI without a deliberate
+   * follow-up (would orphan the WhatsApp conversation). Phone edits
+   * stay manual / SQL for now.
+   */
+  async updateProfile(
+    id: string,
+    data: {
+      business_name?: string | null;
+      owner_name?: string | null;
+      email?: string | null;
+      address?: string | null;
+    },
+  ): Promise<Subscriber> {
+    const subscriber = await this.findSubscriberOrFail(id);
+    const before: Record<string, unknown> = {};
+    const after: Record<string, unknown> = {};
+    for (const key of [
+      'business_name',
+      'owner_name',
+      'email',
+      'address',
+    ] as const) {
+      if (data[key] === undefined) continue;
+      const next = data[key]?.trim() === '' ? null : data[key];
+      if (subscriber[key] === next) continue;
+      before[key] = subscriber[key];
+      after[key] = next;
+      subscriber[key] = next ?? null;
+    }
+    const saved = await this.subscriberRepo.save(subscriber);
+    if (Object.keys(after).length > 0) {
+      await this.createAuditEntry(id, 'subscriber_profile_updated', {
+        before,
+        after,
+      });
+    }
+    return saved;
+  }
+
   async resetPassword(id: string): Promise<{ temporary_password: string }> {
     const subscriber = await this.findSubscriberOrFail(id);
     const temporary = crypto.randomBytes(6).toString('hex');
@@ -228,12 +286,17 @@ export class AdminSubscribersService {
   private async createAuditEntry(
     subscriberId: string,
     action: string,
+    metadata?: Record<string, unknown>,
   ): Promise<void> {
     const entry = this.auditLogRepo.create({
       subscriber_id: subscriberId,
       action,
       entity_type: 'subscriber',
       entity_id: subscriberId,
+      // The metadata column is JSONB on the audit_log table — TypeORM
+      // serializes it transparently. We store the before/after diff
+      // so support can later see exactly what an admin edit changed.
+      ...(metadata ? { metadata } : {}),
     });
     await this.auditLogRepo.save(entry);
   }

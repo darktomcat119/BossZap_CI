@@ -7,12 +7,17 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { Subscriber } from '../../database/entities/subscriber.entity';
 import { AdminUser } from '../../database/entities/admin-user.entity';
 import { Plan } from '../../database/entities/plan.entity';
 import { PaymentService } from '../payments/payment.service';
+import { signS3GetUrl, subscriberLogoKey } from '../../common/s3.util';
+import {
+  normalizePhone,
+  phoneLookupVariants,
+} from '../subscribers/subscribers.service';
 
 const SALT_ROUNDS = 12;
 
@@ -55,8 +60,14 @@ export class AuthService {
     ownerName: string,
     planName?: string,
   ): Promise<RegisterResult> {
+    // Canonicalize the phone before anything else — WhatsApp sends one
+    // form ("5567992117522"), web signup another ("+5567992117522") —
+    // and check ALL known variants so a re-signup with a differently
+    // formatted number doesn't create a duplicate account (which would
+    // split the user's data between two subscriber records).
+    const normalizedPhone = normalizePhone(phone);
     const existing = await this.subscriberRepo.findOne({
-      where: [{ email }, { phone }],
+      where: [{ email }, { phone: In(phoneLookupVariants(phone)) }],
     });
     if (existing) {
       throw new ConflictException('E-mail ou telefone já cadastrado.');
@@ -77,7 +88,7 @@ export class AuthService {
     const subscriber = this.subscriberRepo.create({
       email,
       password_hash: passwordHash,
-      phone,
+      phone: normalizedPhone,
       owner_name: ownerName,
       preferred_language: 'pt-BR',
       status: 'onboarding',
@@ -177,6 +188,9 @@ export class AuthService {
       throw new UnauthorizedException('Conta não encontrada.');
     }
     const { password_hash, ...profile } = subscriber;
+    // `logo_url` is stored as a bare S3 key (or a legacy URL form) — turn
+    // it into a freshly signed GET URL so it actually resolves.
+    profile.logo_url = await signS3GetUrl(profile.logo_url);
     return profile;
   }
 
@@ -207,16 +221,14 @@ export class AuthService {
       throw new UnauthorizedException('Arquivo muito grande (máx. 2 MB).');
     }
 
-    const { S3Client, PutObjectCommand, GetObjectCommand } = await import(
-      '@aws-sdk/client-s3'
-    );
-    const { getSignedUrl } = await import('@aws-sdk/s3-request-presigner');
+    const { S3Client, PutObjectCommand } = await import('@aws-sdk/client-s3');
 
     const region = process.env.AWS_REGION ?? 'sa-east-1';
     const bucket = process.env.AWS_S3_BUCKET ?? 'bosszap-files';
-    const ext = (file.originalname.match(/\.(png|jpe?g|webp)$/i)?.[1] ||
-      file.mimetype.split('/')[1]).toLowerCase();
-    const key = `subscribers/${subscriberId}/logo/${Date.now()}.${ext}`;
+    const ext =
+      file.originalname.match(/\.(png|jpe?g|webp)$/i)?.[1] ||
+      file.mimetype.split('/')[1];
+    const key = subscriberLogoKey(subscriberId, ext);
 
     const s3 = new S3Client({ region });
     await s3.send(
@@ -227,14 +239,13 @@ export class AuthService {
         ContentType: file.mimetype,
       }),
     );
-    const url = await getSignedUrl(
-      s3,
-      new GetObjectCommand({ Bucket: bucket, Key: key }),
-      { expiresIn: 7 * 24 * 3600 },
-    );
 
-    await this.subscriberRepo.update(subscriberId, { logo_url: url });
-    return { logo_url: url };
+    // Persist the bare object key. The bucket has Block Public Access on,
+    // and a pre-signed URL can't live longer than 7 days, so we sign a
+    // fresh GET URL on every read instead (see getSubscriberProfile).
+    await this.subscriberRepo.update(subscriberId, { logo_url: key });
+    const url = await signS3GetUrl(key);
+    return { logo_url: url ?? '' };
   }
 
   private generateTokens(payload: TokenPayload): AuthTokens {

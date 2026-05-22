@@ -66,6 +66,35 @@ export class FinancialService {
     return this.financialRepo.save(record);
   }
 
+  /**
+   * Dedupe guard. Returns true if a record with the same (type, amount,
+   * date) exists for this subscriber within the last N seconds. Used by
+   * the WhatsApp orchestrator to skip the "user typed amount, then
+   * re-stated full message" double-insert pattern (Junior's R$767
+   * income, Mega Print, May 2026).
+   */
+  async existsRecentDuplicate(
+    subscriberId: string,
+    opts: {
+      type: 'income' | 'expense';
+      amount: number;
+      record_date: string;
+      within_seconds: number;
+    },
+  ): Promise<boolean> {
+    const cutoff = new Date(Date.now() - opts.within_seconds * 1000);
+    const row = await this.financialRepo
+      .createQueryBuilder('fr')
+      .where('fr.subscriber_id = :sid', { sid: subscriberId })
+      .andWhere('fr.type = :type', { type: opts.type })
+      .andWhere('fr.amount = :amount', { amount: opts.amount })
+      .andWhere('fr.record_date = :date', { date: opts.record_date })
+      .andWhere('fr.created_at >= :cutoff', { cutoff })
+      .limit(1)
+      .getOne();
+    return !!row;
+  }
+
   async findAll(
     subscriberId: string,
     filters: FinancialFilters,
@@ -292,6 +321,63 @@ export class FinancialService {
     // so the user-facing API behaviour is identical to a hard delete
     // — but we keep the row for audit / accidental-recovery purposes.
     await this.financialRepo.softRemove(record);
+  }
+
+  /**
+   * Search records by a free-text term that matches either the
+   * description OR the reference_person — for AI queries like "quanto o
+   * Ricardo pegou de vale" or "despesas do Bruno". Optionally also
+   * constrained by category / type / date range. Returns the matching
+   * rows plus their aggregate.
+   */
+  async searchRecords(
+    subscriberId: string,
+    opts: {
+      term?: string;
+      category?: string;
+      type?: 'income' | 'expense';
+      startDate?: string;
+      endDate?: string;
+      limit?: number;
+    },
+  ): Promise<{ records: FinancialRecord[]; total_amount: number; count: number }> {
+    const qb = this.financialRepo
+      .createQueryBuilder('fr')
+      .where('fr.subscriber_id = :subscriberId', { subscriberId });
+
+    if (opts.term && opts.term.trim()) {
+      const t = `%${opts.term.trim()}%`;
+      qb.andWhere(
+        '(fr.description ILIKE :t OR fr.reference_person ILIKE :t)',
+        { t },
+      );
+    }
+    if (opts.category) {
+      qb.andWhere('fr.category ILIKE :cat', { cat: opts.category });
+    }
+    if (opts.type) {
+      qb.andWhere('fr.type = :type', { type: opts.type });
+    }
+    if (opts.startDate) {
+      qb.andWhere('fr.record_date >= :startDate', { startDate: opts.startDate });
+    }
+    if (opts.endDate) {
+      qb.andWhere('fr.record_date <= :endDate', { endDate: opts.endDate });
+    }
+
+    qb.orderBy('fr.record_date', 'DESC').addOrderBy('fr.created_at', 'DESC');
+    if (opts.limit) qb.take(opts.limit);
+
+    const records = await qb.getMany();
+    const total_amount = this.round2(
+      records.reduce((s, r) => s + Number(r.amount ?? 0), 0),
+    );
+    return { records, total_amount, count: records.length };
+  }
+
+  /** Round to 2 decimal places (BRL). */
+  private round2(n: number): number {
+    return Math.round(n * 100) / 100;
   }
 
   async getRecordsForExport(

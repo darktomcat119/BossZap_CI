@@ -4,7 +4,11 @@ import { FinancialService } from '../financial/financial.service';
 import { BudgetService } from '../budget/budget.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { ProductsService } from '../products/products.service';
+import { ClientsService } from '../clients/clients.service';
 import { SubscribersService } from '../subscribers/subscribers.service';
+import { MediaService } from '../whatsapp/media.service';
+import { signS3GetUrl } from '../../common/s3.util';
+import { extractReferencePerson } from '../../common/extract-person';
 import {
   resolveDate,
   todayInZone,
@@ -20,6 +24,13 @@ import {
 interface ActionContext {
   language: string;
   timezone: string;
+  /**
+   * When the inbound message was a WhatsApp media (image), the
+   * mediaId is threaded through here so action handlers like
+   * setClientPhoto can download the bytes and push them to S3.
+   * Undefined for text-only messages.
+   */
+  mediaId?: string;
 }
 
 interface ActionResult {
@@ -40,7 +51,9 @@ export class ActionExecutorService {
     private readonly budget: BudgetService,
     private readonly analytics: AnalyticsService,
     private readonly products: ProductsService,
+    private readonly clients: ClientsService,
     private readonly subscribers: SubscribersService,
+    private readonly media: MediaService,
   ) {}
 
   async execute(
@@ -49,10 +62,12 @@ export class ActionExecutorService {
     data: Record<string, unknown>,
     language: string,
     timezone?: string,
+    extras?: { mediaId?: string },
   ): Promise<ActionResult> {
     const ctx: ActionContext = {
       language,
       timezone: timezone || defaultTimezoneForLanguage(language),
+      mediaId: extras?.mediaId,
     };
     try {
       switch (intent) {
@@ -70,12 +85,18 @@ export class ActionExecutorService {
           return await this.registerExpense(subscriberId, data, ctx);
         case 'FINANCE_QUERY':
           return await this.queryFinances(subscriberId, data, ctx);
+        case 'REPORT_QUERY':
+          return await this.queryReport(subscriberId, data, ctx);
         case 'BUDGET_CREATE':
           return await this.createBudget(subscriberId, data, ctx);
         case 'BUDGET_QUERY':
           return await this.queryBudgets(subscriberId, data, ctx);
         case 'PRODUCT_QUERY':
           return await this.queryProduct(subscriberId, data);
+        case 'CLIENT_QUERY':
+          return await this.queryClient(subscriberId, data);
+        case 'CLIENT_PHOTO_SET':
+          return await this.setClientPhoto(subscriberId, data, ctx);
         case 'PROFILE_QUERY':
           return await this.queryProfile(subscriberId, data);
         case 'PROFILE_UPDATE':
@@ -201,12 +222,76 @@ export class ActionExecutorService {
     data: Record<string, unknown>,
     ctx: ActionContext,
   ): Promise<ActionResult> {
+    // Multi-event path (Mega Print May-2026 audit fix #9). When the
+    // user says "agenda comprar flores, ir na Unimed e terapias do
+    // Pedro" GPT extracts events=[{...}, {...}, {...}]. Loop and
+    // create each individually so nothing is silently lost. Single
+    // events still go through the fast path below.
+    const events = Array.isArray(data.events)
+      ? (data.events as Array<Record<string, unknown>>)
+      : null;
+    if (events && events.length > 1) {
+      const created = [];
+      const skipped = [];
+      for (const ev of events) {
+        try {
+          const sub = await this.createEvent(subscriberId, ev, ctx);
+          if ((sub.data as Record<string, unknown>)?.id) {
+            created.push(sub.data);
+          } else {
+            skipped.push(ev.title ?? '—');
+          }
+        } catch (err) {
+          skipped.push(
+            `${ev.title ?? '—'} (${err instanceof Error ? err.message : 'erro'})`,
+          );
+        }
+      }
+      this.logger.log(
+        `Multi-create: ${created.length} events created, ${skipped.length} skipped`,
+      );
+      return {
+        success: true,
+        data: { events: created, count: created.length, skipped, bulk: true },
+      };
+    }
+
+    const title = (data.title as string) || 'New event';
+    const eventDate = this.requireDate(data.date, ctx);
+    const eventTime = this.pickTime(data);
+
+    // Dedupe guard. Janete's audit (Mega Print, May 2026) had 3
+    // identical "Consulta médica" rows in her events table — every
+    // "obrigada"/"ok" follow-up after a successful SCHEDULE_CREATE
+    // re-fired the intent. Block second-create if there's already an
+    // event with the same (title, date, time) for this subscriber
+    // created in the last 5 minutes.
+    try {
+      const dup = await this.agenda.existsRecentDuplicate(subscriberId, {
+        title,
+        event_date: eventDate,
+        event_time: eventTime,
+        within_seconds: 300,
+      });
+      if (dup) {
+        this.logger.warn(
+          `Skipping duplicate event create: "${title}" on ${eventDate}` +
+            (eventTime ? ` ${eventTime}` : ''),
+        );
+        // Return the existing event so the orchestrator can still send
+        // a friendly confirmation instead of treating this as a no-op.
+        return { success: true, data: dup };
+      }
+    } catch {
+      // Never block on dedupe-check failure — proceed with insert.
+    }
+
     const event = await this.agenda.createEvent(subscriberId, {
-      title: (data.title as string) || 'New event',
-      event_date: this.requireDate(data.date, ctx),
+      title,
+      event_date: eventDate,
       // GPT picks slightly different field names across turns
       // ("time", "event_time", "start_time", "hour"). Accept any.
-      event_time: this.pickTime(data),
+      event_time: eventTime,
       location: data.location as string | undefined,
       description: data.description as string | undefined,
     });
@@ -243,6 +328,67 @@ export class ActionExecutorService {
     data: Record<string, unknown>,
     ctx: ActionContext,
   ): Promise<ActionResult> {
+    // Bulk mode (Mega Print May-2026 audit fix #5). Two routes:
+    //   (a) cancel_all=true OR titles=[] omitted with date hint =>
+    //       cancel every scheduled event on that date.
+    //   (b) titles=[...] provided => cancel each match individually.
+    const dateHint = this.resolveOptionalDate(data.date, ctx);
+    const cancelAll = data.cancel_all === true || data.all === true;
+    const titles = Array.isArray(data.titles)
+      ? (data.titles as unknown[])
+          .map((t) => String(t).trim())
+          .filter(Boolean)
+      : undefined;
+
+    if (cancelAll && dateHint) {
+      // "exclua todos os compromissos de amanhã"
+      const scoped = (await this.agenda.findUpcoming(subscriberId, 100))
+        .filter((e) => e.event_date === dateHint && e.status === 'scheduled');
+      if (scoped.length === 0) {
+        return { success: true, data: { cancelled: [], count: 0 } };
+      }
+      const cancelled = await Promise.all(
+        scoped.map((e) => this.agenda.cancelEvent(subscriberId, e.id)),
+      );
+      this.logger.log(
+        `Bulk-cancelled ${cancelled.length} events on ${dateHint}`,
+      );
+      return {
+        success: true,
+        data: { cancelled, count: cancelled.length, bulk: true },
+      };
+    }
+
+    if (titles && titles.length > 1) {
+      // "exclua comprar flores E ir na Unimed E consulta com o Dr X"
+      const upcoming = await this.agenda.findUpcoming(subscriberId, 100);
+      const scoped = dateHint
+        ? upcoming.filter((e) => e.event_date === dateHint)
+        : upcoming;
+      const cancelled = [];
+      const missed = [];
+      for (const t of titles) {
+        const tl = t.toLowerCase();
+        const match = scoped.find(
+          (e) =>
+            e.status === 'scheduled' && e.title.toLowerCase().includes(tl),
+        );
+        if (match) {
+          cancelled.push(await this.agenda.cancelEvent(subscriberId, match.id));
+        } else {
+          missed.push(t);
+        }
+      }
+      this.logger.log(
+        `Bulk-cancelled ${cancelled.length} titled events; missed ${missed.length}`,
+      );
+      return {
+        success: true,
+        data: { cancelled, count: cancelled.length, missed, bulk: true },
+      };
+    }
+
+    // Single-event path (unchanged).
     const eventId = await this.resolveEventId(subscriberId, data, ctx);
     if (!eventId) {
       throw new BusinessRuleError(
@@ -352,12 +498,28 @@ export class ActionExecutorService {
     const amount = this.requireAmount(data.amount);
     const recordDate =
       this.resolveOptionalDate(data.date, ctx) ?? todayInZone(ctx.timezone);
+    const description = data.description as string | undefined;
+    // Server-side safety net: GPT often forgets to populate
+    // reference_person. If empty, regex-extract from description.
+    const refPerson =
+      (data.reference_person as string | undefined)?.trim() ||
+      extractReferencePerson(description) ||
+      undefined;
+    if (await this.isLikelyDuplicateFinance(subscriberId, 'income', amount, recordDate, description)) {
+      this.logger.warn(
+        `Skipping duplicate income create: ${amount} on ${recordDate} (${description ?? ''})`,
+      );
+      return {
+        success: true,
+        data: { skipped: true, reason: 'duplicate' },
+      };
+    }
     const record = await this.financial.createRecord(subscriberId, {
       type: 'income',
       amount,
-      description: data.description as string | undefined,
+      description,
       category: data.category as string | undefined,
-      reference_person: data.reference_person as string | undefined,
+      reference_person: refPerson,
       record_date: recordDate,
     });
     return { success: true, data: record };
@@ -371,15 +533,58 @@ export class ActionExecutorService {
     const amount = this.requireAmount(data.amount);
     const recordDate =
       this.resolveOptionalDate(data.date, ctx) ?? todayInZone(ctx.timezone);
+    const description = data.description as string | undefined;
+    const refPerson =
+      (data.reference_person as string | undefined)?.trim() ||
+      extractReferencePerson(description) ||
+      undefined;
+    if (await this.isLikelyDuplicateFinance(subscriberId, 'expense', amount, recordDate, description)) {
+      this.logger.warn(
+        `Skipping duplicate expense create: ${amount} on ${recordDate} (${description ?? ''})`,
+      );
+      return {
+        success: true,
+        data: { skipped: true, reason: 'duplicate' },
+      };
+    }
     const record = await this.financial.createRecord(subscriberId, {
       type: 'expense',
       amount,
-      description: data.description as string | undefined,
+      description,
       category: data.category as string | undefined,
-      reference_person: data.reference_person as string | undefined,
+      reference_person: refPerson,
       record_date: recordDate,
     });
     return { success: true, data: record };
+  }
+
+  /**
+   * Dedupe guard for FINANCE_INCOME / FINANCE_EXPENSE. Prevents the
+   * "user said R$767 then corrected to R$767 again" double-insert
+   * pattern Junior hit (May 2026 audit). Considers a record a duplicate
+   * if there's a row of the same type+amount+date within the last 60s
+   * on the same subscriber. Description similarity is NOT required —
+   * the strict triple (type, amount, date) within a minute is a strong
+   * enough signal.
+   */
+  private async isLikelyDuplicateFinance(
+    subscriberId: string,
+    type: 'income' | 'expense',
+    amount: number,
+    recordDate: string,
+    _description: string | undefined,
+  ): Promise<boolean> {
+    try {
+      return await this.financial.existsRecentDuplicate(subscriberId, {
+        type,
+        amount,
+        record_date: recordDate,
+        within_seconds: 60,
+      });
+    } catch {
+      // Never block a create on a dedupe-check failure — log and proceed.
+      return false;
+    }
   }
 
   private async queryFinances(
@@ -401,6 +606,33 @@ export class ActionExecutorService {
     return { success: true, data: result };
   }
 
+  /**
+   * REPORT_QUERY → analytics.queryReport, which computes a full
+   * business summary for the requested period and returns a
+   * pre-formatted WhatsApp text in `data.data.formattedText`. The
+   * orchestrator routes that text straight to the customer without
+   * running it through the LLM summarizer, so the numbers can't
+   * hallucinate.
+   */
+  private async queryReport(
+    subscriberId: string,
+    data: Record<string, unknown>,
+    ctx: ActionContext,
+  ): Promise<ActionResult> {
+    const normalized: Record<string, unknown> = { ...data };
+    if (data.start_date)
+      normalized.start_date = this.requireDate(data.start_date, ctx);
+    if (data.end_date)
+      normalized.end_date = this.requireDate(data.end_date, ctx);
+    const result = await this.analytics.handleQuery(
+      subscriberId,
+      'REPORT_QUERY',
+      normalized,
+      ctx.language,
+    );
+    return { success: true, data: result };
+  }
+
   private async createBudget(
     subscriberId: string,
     data: Record<string, unknown>,
@@ -410,16 +642,65 @@ export class ActionExecutorService {
       return { success: true, data: { needsMoreInfo: true } };
     }
 
+    const clientName = (data.client_name as string | undefined)?.trim();
+    const clientPhone = data.client_phone as string | undefined;
+    const clientEmail = data.client_email as string | undefined;
+
+    // Link the budget to a clients-table record (CRM). If the named
+    // client doesn't exist yet, create it — so the per-client history on
+    // the dashboard fills in naturally as budgets are generated. Failure
+    // here must not block budget creation.
+    let clientId: string | undefined;
+    if (clientName) {
+      try {
+        const client = await this.clients.findOrCreate(
+          subscriberId,
+          clientName,
+          { phone: clientPhone, email: clientEmail },
+        );
+        clientId = client.id;
+      } catch (err) {
+        this.logger.warn(
+          `Client link failed for "${clientName}": ` +
+            `${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
+    // Catalog price override: when a line description matches a stored
+    // product/service, trust the catalog's unit price over whatever the
+    // LLM extracted. Best-effort — if the lookup fails or there's no
+    // match, the LLM-extracted price stands.
+    const rawItems = data.items as Array<{
+      description: string;
+      quantity: number;
+      unit_price: number;
+    }>;
+    const items = await Promise.all(
+      rawItems.map(async (item) => {
+        if (!item?.description) return item;
+        try {
+          const product = await this.products.findByName(
+            subscriberId,
+            item.description,
+          );
+          if (product && typeof product.price === 'number') {
+            return { ...item, unit_price: Number(product.price) };
+          }
+        } catch {
+          /* fall through to the LLM-extracted price */
+        }
+        return item;
+      }),
+    );
+
     const budget = await this.budget.create(subscriberId, {
       document_type: 'budget',
-      client_name: data.client_name as string | undefined,
-      client_phone: data.client_phone as string | undefined,
-      client_email: data.client_email as string | undefined,
-      items: data.items as Array<{
-        description: string;
-        quantity: number;
-        unit_price: number;
-      }>,
+      client_id: clientId,
+      client_name: clientName,
+      client_phone: clientPhone,
+      client_email: clientEmail,
+      items,
       description: data.description as string | undefined,
       notes: data.notes as string | undefined,
       valid_until: this.resolveValidUntil(data.valid_until, ctx),
@@ -495,6 +776,156 @@ export class ActionExecutorService {
     return { success: true, data: product };
   }
 
+  /**
+   * Catalog lookup for a client: GPT extracts `client_name` (and
+   * sometimes a phone). We resolve it against the clients table and
+   * return the record plus budget totals — so the AI can answer
+   * "dados da Maria" and "quanto a Maria me deve". `data: null` when no
+   * match, so the orchestrator can short-circuit with a clean reply.
+   */
+  private async queryClient(
+    subscriberId: string,
+    data: Record<string, unknown>,
+  ): Promise<ActionResult> {
+    const name = (data.client_name ?? data.name ?? data.query) as
+      | string
+      | undefined;
+    const phone = (data.client_phone ?? data.phone) as string | undefined;
+    if ((!name || !name.trim()) && !phone) {
+      return { success: true, data: null };
+    }
+    const client = await this.clients.resolveClient(subscriberId, {
+      name: name?.trim(),
+      phone,
+    });
+    if (!client) return { success: true, data: null };
+    const summary = await this.clients.getSummary(subscriberId, client.id);
+    return { success: true, data: summary };
+  }
+
+  /**
+   * CLIENT_PHOTO_SET — set or update a client's avatar via the
+   * WhatsApp bot. Two modes:
+   *
+   *   1. mediaId already present (single-turn: photo + caption like
+   *      "foto da Maria"). Resolve the client by name, download the
+   *      bytes, push to S3, persist the key.
+   *   2. mediaId missing (two-turn: user only said the words). Return
+   *      a "needsPhoto" sentinel so the orchestrator can persist the
+   *      pending client_id in conversation metadata and reply
+   *      "Manda a foto agora 📸". The inbound processor will pick up
+   *      the next image and call applyPendingClientPhoto().
+   *
+   * Disambiguation: when the name matches 2+ active clients, returns
+   * a "needsDisambiguation" payload with the candidates so the
+   * orchestrator can ask "Tenho 2 Marias: …".
+   */
+  private async setClientPhoto(
+    subscriberId: string,
+    data: Record<string, unknown>,
+    ctx: ActionContext,
+  ): Promise<ActionResult> {
+    const name = (data.client_name ?? data.name) as string | undefined;
+    if (!name || !name.trim()) {
+      throw new UserInputError(
+        'MISSING_REQUIRED_FIELD',
+        'Client name is required to set a photo',
+      );
+    }
+
+    // 1+ matches by partial name. We use listByNameMatch (not
+    // resolveClient) so we can detect the ambiguous case explicitly.
+    const matches = await this.clients.listByNameMatch(
+      subscriberId,
+      name.trim(),
+    );
+
+    if (matches.length === 0) {
+      return {
+        success: true,
+        data: { state: 'not_found', client_name: name.trim() },
+      };
+    }
+    if (matches.length > 1) {
+      // Same-prefix shortcut: if one of them is an exact case-insensitive
+      // match, use it. Otherwise return all candidates for disambiguation.
+      const exact = matches.find(
+        (c) => c.name.toLowerCase() === name.trim().toLowerCase(),
+      );
+      if (!exact) {
+        return {
+          success: true,
+          data: {
+            state: 'ambiguous',
+            client_name: name.trim(),
+            candidates: matches.map((c) => ({
+              id: c.id,
+              name: c.name,
+              phone: c.phone,
+            })),
+          },
+        };
+      }
+    }
+    const client = matches.find(
+      (c) => c.name.toLowerCase() === name.trim().toLowerCase(),
+    ) ?? matches[0];
+
+    // Two-turn path: no mediaId yet → tell the caller to remember the
+    // pending client_id and prompt the user for the photo.
+    if (!ctx.mediaId) {
+      return {
+        success: true,
+        data: {
+          state: 'needs_photo',
+          client_id: client.id,
+          client_name: client.name,
+        },
+      };
+    }
+
+    // Single-turn path: download from WhatsApp and persist.
+    const updated = await this.applyClientPhoto(
+      subscriberId,
+      client.id,
+      ctx.mediaId,
+    );
+    return {
+      success: true,
+      data: {
+        state: 'saved',
+        client_id: updated.id,
+        client_name: updated.name,
+      },
+    };
+  }
+
+  /**
+   * Public helper used by the inbound processor when an image
+   * arrives and a pending CLIENT_PHOTO_SET state is on the
+   * conversation. Downloads the WhatsApp media, pushes to S3, and
+   * persists the avatar key on the client row. Throws on failure
+   * so the caller can surface a friendly error to the user.
+   */
+  async applyClientPhoto(
+    subscriberId: string,
+    clientId: string,
+    mediaId: string,
+  ): Promise<{ id: string; name: string }> {
+    // processAndStoreImage handles WhatsApp media URL resolve +
+    // download + S3 upload, returning the bare S3 key.
+    const key = await this.media.processAndStoreImage(
+      mediaId,
+      subscriberId,
+      `clients/${clientId}`,
+    );
+    const updated = await this.clients.setAvatar(subscriberId, clientId, key);
+    this.logger.log(
+      `Client photo updated: subscriber=${subscriberId} client=${clientId}`,
+    );
+    return { id: updated.id, name: updated.name };
+  }
+
   private async queryProfile(
     subscriberId: string,
     data: Record<string, unknown>,
@@ -513,7 +944,7 @@ export class ActionExecutorService {
       address: subscriber.address,
       preferred_language: subscriber.preferred_language,
       status: subscriber.status,
-      logo_url: subscriber.logo_url,
+      logo_url: await signS3GetUrl(subscriber.logo_url),
       plan: subscriber.plan?.name ?? null,
     };
 

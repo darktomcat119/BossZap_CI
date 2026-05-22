@@ -70,6 +70,11 @@ export class SubscribersService {
     return this.subscriberRepo.findOne({ where: { email } });
   }
 
+  /** All subscribers with an active subscription — used by the reminders cron. */
+  async findAllActive(): Promise<Subscriber[]> {
+    return this.subscriberRepo.find({ where: { status: 'active' } });
+  }
+
   async create(data: Partial<Subscriber>): Promise<Subscriber> {
     const normalized = data.phone
       ? { ...data, phone: normalizePhone(data.phone) }

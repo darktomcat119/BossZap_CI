@@ -5,6 +5,7 @@ import {
   IsArray,
   IsEmail,
   IsNumber,
+  IsUUID,
   MaxLength,
   ValidateNested,
   Matches,
@@ -35,6 +36,13 @@ export class CreateBudgetDto {
   @IsOptional()
   @IsIn(['budget', 'service_order'])
   document_type?: string = 'budget';
+
+  @ApiPropertyOptional({
+    description: 'Link to an existing clients-table record (CRM).',
+  })
+  @IsOptional()
+  @IsUUID()
+  client_id?: string;
 
   @ApiPropertyOptional({ example: 'João Silva', maxLength: 255 })
   @IsOptional()
@@ -81,6 +89,31 @@ export class CreateBudgetDto {
   notes?: string;
 
   @ApiPropertyOptional({
+    description:
+      'Service-order work status. Only meaningful when document_type=service_order. Defaults to "pending" for service orders.',
+    enum: ['pending', 'in_progress', 'completed', 'cancelled'],
+  })
+  @IsOptional()
+  @IsIn(['pending', 'in_progress', 'completed', 'cancelled'])
+  service_status?: string;
+
+  @ApiPropertyOptional({ example: '2026-05-20', description: 'ISO date' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'scheduled_start must be a valid ISO date (YYYY-MM-DD)',
+  })
+  scheduled_start?: string;
+
+  @ApiPropertyOptional({ example: '2026-05-25', description: 'ISO date' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'scheduled_end must be a valid ISO date (YYYY-MM-DD)',
+  })
+  scheduled_end?: string;
+
+  @ApiPropertyOptional({
     example: 100,
     description:
       'Fixed discount amount in BRL. If discount_percentage is also given, this value wins.',
@@ -97,4 +130,13 @@ export class CreateBudgetDto {
   @IsOptional()
   @IsNumber()
   discount_percentage?: number;
+
+  @ApiPropertyOptional({
+    example: 3800,
+    description:
+      'Target final total in BRL. When set, the server computes the discount as `subtotal - target_total` and ignores discount_amount/discount_percentage. Maps to the user saying "quero que o total seja R$ X".',
+  })
+  @IsOptional()
+  @IsNumber()
+  target_total?: number;
 }

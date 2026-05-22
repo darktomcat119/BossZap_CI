@@ -5,11 +5,19 @@ import {
   Patch,
   Param,
   Query,
+  Body,
   UseGuards,
   ParseUUIDPipe,
   ParseIntPipe,
   DefaultValuePipe,
 } from '@nestjs/common';
+import {
+  IsEmail,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
 import {
   ApiTags,
   ApiBearerAuth,
@@ -20,6 +28,34 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AdminGuard } from '../auth/guards/admin.guard';
 import { AdminSubscribersService } from './admin-subscribers.service';
 import { AdminSubscriberFiltersDto } from './dto/admin-subscriber-filters.dto';
+
+/**
+ * Inline DTO — small enough that a dedicated file would be overkill.
+ * Each field is optional; only present keys are patched server-side.
+ * Empty string clears the field (so admins can wipe a stale email).
+ */
+class AdminUpdateSubscriberDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  business_name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  owner_name?: string;
+
+  @IsOptional()
+  // Allow empty string (to clear) OR a valid email.
+  @ValidateIf((_o, v) => v !== '' && v !== null)
+  @IsEmail()
+  email?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  address?: string;
+}
 
 @ApiTags('Admin - Subscribers')
 @ApiBearerAuth()
@@ -72,6 +108,19 @@ export class AdminSubscribersController {
   @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
   resetPassword(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.resetPassword(id);
+  }
+
+  @Patch(':id')
+  @ApiOperation({
+    summary:
+      'Update subscriber identity fields (business name, owner, email, address). Used by admin to backfill data the user skipped during onboarding.',
+  })
+  @ApiParam({ name: 'id', type: 'string', format: 'uuid' })
+  updateProfile(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AdminUpdateSubscriberDto,
+  ) {
+    return this.service.updateProfile(id, dto);
   }
 
   @Get(':id/logs')

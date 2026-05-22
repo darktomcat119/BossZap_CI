@@ -31,6 +31,8 @@ import { AdminHsmController } from './admin-hsm.controller';
 import { AdminHsmService } from './admin-hsm.service';
 import { AdminPaymentsController } from './admin-payments.controller';
 import { AdminPaymentsService } from './admin-payments.service';
+import { AdminWhatsappProfileController } from './admin-whatsapp-profile.controller';
+import { WhatsappModule } from '../whatsapp/whatsapp.module';
 
 @Module({
   imports: [
@@ -49,6 +51,7 @@ import { AdminPaymentsService } from './admin-payments.service';
       { name: QUEUE_NAMES.WHATSAPP_INBOUND },
       { name: QUEUE_NAMES.WHATSAPP_OUTBOUND },
     ),
+    WhatsappModule,
   ],
   controllers: [
     AdminHealthController,
@@ -60,6 +63,7 @@ import { AdminPaymentsService } from './admin-payments.service';
     AdminLogsController,
     AdminHsmController,
     AdminPaymentsController,
+    AdminWhatsappProfileController,
   ],
   providers: [
     AdminHealthService,

@@ -3,6 +3,7 @@ import { join } from 'path';
 import { existsSync, readFileSync } from 'fs';
 import { Budget } from '../../database/entities/budget.entity';
 import { Subscriber } from '../../database/entities/subscriber.entity';
+import { signS3GetUrl } from '../../common/s3.util';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const PDFDocument = require('pdfkit') as typeof import('pdfkit');
@@ -919,8 +920,12 @@ export class PdfGeneratorService {
    * the renderer falls back to the business name as a text mark.
    */
   private async tryFetchLogo(
-    logoUrl: string | null | undefined,
+    logoRef: string | null | undefined,
   ): Promise<Buffer | null> {
+    if (!logoRef) return null;
+    // `logo_url` is stored as a bare S3 key (or legacy URL form); turn it
+    // into a freshly signed GET URL before fetching.
+    const logoUrl = await signS3GetUrl(logoRef);
     if (!logoUrl) return null;
     try {
       const controller = new AbortController();

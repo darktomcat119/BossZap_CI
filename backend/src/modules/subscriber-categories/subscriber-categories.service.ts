@@ -5,27 +5,62 @@ import { SubscriberCategory } from '../../database/entities/subscriber-category.
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
-// Standard Brazilian MEI categories. Names are deliberately in PT-BR
-// since the MEI program is a Brazilian regulatory framework — these
-// labels are the ones users see on government tax forms.
+// Default category set for new subscribers. This list was specified by
+// the client (Mega Print) so the AI's category extraction lines up with
+// how a real Brazilian small business thinks about its money. Names are
+// in PT-BR. The grouping comments mirror the client's own taxonomy:
+// Receitas / Operacional / Administrativo / Marketing e Vendas /
+// Financeiro / Pessoal.
 const DEFAULT_BRAZILIAN_MEI_CATEGORIES: Array<{ name: string; type: string }> =
   [
-    // Income
-    { name: 'Serviço prestado', type: 'income' },
-    { name: 'Venda de produto', type: 'income' },
-    { name: 'Gorjeta', type: 'income' },
-    // Expenses (the most common MEI deductible categories)
-    { name: 'Aluguel', type: 'expense' },
-    { name: 'Alimentação', type: 'expense' },
-    { name: 'Materiais', type: 'expense' },
-    { name: 'Mão de obra', type: 'expense' },
-    { name: 'Transporte', type: 'expense' },
+    // ── RECEITAS ──────────────────────────────────────────────
+    { name: 'Vendas', type: 'income' },
+    { name: 'Serviços', type: 'income' },
+    { name: 'Comissão', type: 'income' },
+    { name: 'Reembolsos', type: 'income' },
+    { name: 'Outras Receitas', type: 'income' },
+    // ── OPERACIONAL ───────────────────────────────────────────
+    { name: 'Fornecedores', type: 'expense' },
+    { name: 'Estoque', type: 'expense' },
+    { name: 'Matéria-Prima', type: 'expense' },
+    { name: 'Produção', type: 'expense' },
+    { name: 'Equipamentos', type: 'expense' },
+    { name: 'Manutenção', type: 'expense' },
+    { name: 'Fretes', type: 'expense' },
     { name: 'Combustível', type: 'expense' },
-    { name: 'Ferramentas', type: 'expense' },
+    // ── ADMINISTRATIVO ────────────────────────────────────────
+    { name: 'Funcionários', type: 'expense' },
+    { name: 'Pró-Labore', type: 'expense' },
+    { name: 'Impostos', type: 'expense' },
+    { name: 'Contabilidade', type: 'expense' },
+    { name: 'Aluguel', type: 'expense' },
+    { name: 'Energia', type: 'expense' },
+    { name: 'Água', type: 'expense' },
+    { name: 'Internet', type: 'expense' },
+    { name: 'Telefonia', type: 'expense' },
+    { name: 'Softwares', type: 'expense' },
+    { name: 'Assinaturas', type: 'expense' },
+    // ── MARKETING E VENDAS ────────────────────────────────────
     { name: 'Marketing', type: 'expense' },
-    { name: 'Telefonia / Internet', type: 'expense' },
-    { name: 'Contas de consumo', type: 'expense' },
-    // General
+    { name: 'Publicidade', type: 'expense' },
+    { name: 'Tráfego Pago', type: 'expense' },
+    { name: 'Comissões de Venda', type: 'expense' },
+    { name: 'Brindes', type: 'expense' },
+    // ── FINANCEIRO ────────────────────────────────────────────
+    { name: 'Cartão de Crédito', type: 'expense' },
+    { name: 'Empréstimos', type: 'both' },
+    { name: 'Juros', type: 'expense' },
+    { name: 'Tarifas Bancárias', type: 'expense' },
+    { name: 'Investimentos', type: 'both' },
+    { name: 'Reserva Financeira', type: 'both' },
+    // ── PESSOAL ───────────────────────────────────────────────
+    { name: 'Alimentação', type: 'expense' },
+    { name: 'Saúde', type: 'expense' },
+    { name: 'Educação', type: 'expense' },
+    { name: 'Transporte', type: 'expense' },
+    { name: 'Moradia', type: 'expense' },
+    { name: 'Lazer', type: 'expense' },
+    // ── GERAL ─────────────────────────────────────────────────
     { name: 'Outros', type: 'both' },
   ];
 

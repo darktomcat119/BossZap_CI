@@ -22,7 +22,10 @@ import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { BudgetService } from './budget.service';
 import { CreateBudgetDto } from './dto/create-budget.dto';
+import { UpdateBudgetDto } from './dto/update-budget.dto';
 import { UpdateBudgetStatusDto } from './dto/update-budget-status.dto';
+import { UpdateServiceStatusDto } from './dto/update-service-status.dto';
+import { RevertToBudgetDto } from './dto/revert-to-budget.dto';
 
 interface AuthenticatedUser {
   id: string;
@@ -50,6 +53,30 @@ export class BudgetController {
   async getPendingSummary(@Req() req: Request) {
     const user = req.user as AuthenticatedUser;
     return this.budgetService.getPendingSummary(user.id);
+  }
+
+  @Get('pipeline')
+  @ApiOperation({
+    summary: 'Budgets grouped by status + conversion metrics',
+  })
+  @ApiQuery({ name: 'startDate', required: false })
+  @ApiQuery({ name: 'endDate', required: false })
+  async getPipeline(
+    @Req() req: Request,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    const user = req.user as AuthenticatedUser;
+    return this.budgetService.getPipeline(user.id, { startDate, endDate });
+  }
+
+  @Get('service-board')
+  @ApiOperation({
+    summary: 'Service orders grouped by work status (count + total)',
+  })
+  async getServiceBoard(@Req() req: Request) {
+    const user = req.user as AuthenticatedUser;
+    return this.budgetService.getServiceBoard(user.id);
   }
 
   @Get()
@@ -80,7 +107,7 @@ export class BudgetController {
     @Query('limit') limit?: string,
   ) {
     const user = req.user as AuthenticatedUser;
-    return this.budgetService.findAll(user.id, {
+    const result = await this.budgetService.findAll(user.id, {
       documentType,
       status,
       startDate,
@@ -88,13 +115,19 @@ export class BudgetController {
       page: page ? parseInt(page, 10) : 1,
       limit: limit ? parseInt(limit, 10) : 20,
     });
+    await Promise.all(
+      result.budgets.map((b) => this.budgetService.withSignedPdf(b)),
+    );
+    return result;
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get a budget by ID' })
   async findById(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) {
     const user = req.user as AuthenticatedUser;
-    return this.budgetService.findById(user.id, id);
+    return this.budgetService.withSignedPdf(
+      await this.budgetService.findById(user.id, id),
+    );
   }
 
   @Patch(':id/status')
@@ -105,7 +138,94 @@ export class BudgetController {
     @Body() body: UpdateBudgetStatusDto,
   ) {
     const user = req.user as AuthenticatedUser;
-    return this.budgetService.updateStatus(user.id, id, body.status);
+    return this.budgetService.withSignedPdf(
+      await this.budgetService.updateStatus(user.id, id, body.status),
+    );
+  }
+
+  @Patch(':id')
+  @ApiOperation({
+    summary:
+      'Edit an orçamento (items, client, etc). Blocked for service orders and accepted/rejected budgets.',
+  })
+  async update(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateBudgetDto,
+  ) {
+    const user = req.user as AuthenticatedUser;
+    return this.budgetService.withSignedPdf(
+      await this.budgetService.update(user.id, id, body),
+    );
+  }
+
+  @Post(':id/convert-to-os')
+  @ApiOperation({
+    summary:
+      'Promote an accepted orçamento into a service order (number suffixed -OS)',
+  })
+  async convertToOS(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const user = req.user as AuthenticatedUser;
+    return this.budgetService.withSignedPdf(
+      await this.budgetService.convertToOS(user.id, id),
+    );
+  }
+
+  @Post(':id/revert-to-budget')
+  @ApiOperation({
+    summary:
+      'Estornar uma OS de volta para orçamento editável (suffix -R{n})',
+  })
+  async revertToBudget(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: RevertToBudgetDto,
+  ) {
+    const user = req.user as AuthenticatedUser;
+    return this.budgetService.withSignedPdf(
+      await this.budgetService.revertToBudget(user.id, id, {
+        reason: body.reason,
+        force: body.force,
+      }),
+    );
+  }
+
+  @Get(':id/history')
+  @ApiOperation({ summary: 'Audit trail for a budget / OS' })
+  async getHistory(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const user = req.user as AuthenticatedUser;
+    return this.budgetService.getHistory(user.id, id);
+  }
+
+  @Patch(':id/service-status')
+  @ApiOperation({ summary: 'Update a service order work status' })
+  async updateServiceStatus(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateServiceStatusDto,
+  ) {
+    const user = req.user as AuthenticatedUser;
+    return this.budgetService.withSignedPdf(
+      await this.budgetService.updateServiceStatus(
+        user.id,
+        id,
+        body.service_status,
+      ),
+    );
+  }
+
+  @Post(':id/share')
+  @ApiOperation({ summary: 'Get/create the public share token for a budget' })
+  async share(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) {
+    const user = req.user as AuthenticatedUser;
+    const token = await this.budgetService.getOrCreateShareToken(user.id, id);
+    return { share_token: token };
   }
 
   @Post(':id/pdf')

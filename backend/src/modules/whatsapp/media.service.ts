@@ -2,9 +2,19 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { WhatsappService } from './whatsapp.service';
 
-const MAX_IMAGE_SIZE = 200 * 1024;
-const MAX_IMAGE_DIMENSION = 500;
 const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
+// Server-side resize policy (May 22, 2026). Whatsapp Cloud delivers
+// images at whatever resolution the user's camera shot (often 12 MP
+// JPGs at 3-5 MB each). For our use cases — a tiny logo in PDFs and a
+// circular avatar in the CRM — anything above 1024px is wasted bytes.
+// Resize before S3 so the bucket stays lean, PDF generation stays fast,
+// and CRM list pages don't push 5 MB of avatars to the browser.
+const MAX_DIMENSION_BY_PURPOSE: Record<string, number> = {
+  logo: 1024, // shown larger in PDF header — needs to stay crisp
+};
+const DEFAULT_MAX_DIMENSION = 512;
+const JPEG_QUALITY = 82;
 
 @Injectable()
 export class MediaService {
@@ -70,12 +80,60 @@ export class MediaService {
     const mediaUrl = await this.whatsappService.getMediaUrl(mediaId);
     const imageBuffer = await this.whatsappService.downloadMedia(mediaUrl);
 
+    // Resize + recompress before upload. Best-effort: if sharp fails
+    // for any reason (corrupt file, unsupported codec) we fall back to
+    // the original bytes so the user's upload still works.
+    const resized = await this.resizeImage(imageBuffer, purpose).catch((err) => {
+      this.logger.warn(
+        `Image resize failed for ${mediaId} (${purpose}): ${
+          err instanceof Error ? err.message : String(err)
+        }. Falling back to original bytes.`,
+      );
+      return imageBuffer;
+    });
+
     const key = `subscribers/${subscriberId}/${purpose}/` + `${Date.now()}.jpg`;
 
-    const s3Url = await this.uploadToS3(imageBuffer, key, 'image/jpeg');
+    await this.uploadToS3(resized, key, 'image/jpeg');
 
-    this.logger.log(`Image stored at ${s3Url}`);
-    return s3Url;
+    this.logger.log(
+      `Image stored at key ${key} ` +
+        `(${imageBuffer.length} → ${resized.length} bytes, ` +
+        `${Math.round((1 - resized.length / imageBuffer.length) * 100)}% saved)`,
+    );
+    // Return the bare object key — the bucket has Block Public Access on,
+    // so consumers (e.g. logo_url) must sign a fresh GET URL on read
+    // rather than persisting a plain or pre-signed URL. See common/s3.util.
+    return key;
+  }
+
+  /**
+   * Resize an image buffer to a sensible max dimension for the given
+   * purpose, recompress as JPG at quality 82, strip EXIF/metadata.
+   * Returns the new buffer. Uses sharp via dynamic import so the
+   * heavy native module isn't loaded unless an image actually comes
+   * through this code path.
+   */
+  private async resizeImage(
+    input: Buffer,
+    purpose: string,
+  ): Promise<Buffer> {
+    // The first key segment determines the policy: "logo" → 1024,
+    // "clients/<id>" → 512 (default), "documents/<id>" → 512.
+    const head = purpose.split('/')[0];
+    const maxDim = MAX_DIMENSION_BY_PURPOSE[head] ?? DEFAULT_MAX_DIMENSION;
+
+    const sharp = (await import('sharp')).default;
+    return sharp(input)
+      .rotate() // honour EXIF orientation before stripping metadata
+      .resize({
+        width: maxDim,
+        height: maxDim,
+        fit: 'inside', // never upscale; preserve aspect ratio
+        withoutEnlargement: true,
+      })
+      .jpeg({ quality: JPEG_QUALITY, mozjpeg: true })
+      .toBuffer();
   }
 
   async uploadToS3(

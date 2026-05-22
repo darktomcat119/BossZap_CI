@@ -24,6 +24,12 @@ export class Budget {
   @Column({ type: 'uuid' })
   subscriber_id: string;
 
+  // Soft link to the clients table (CRM). Nullable: legacy budgets and
+  // AI-created budgets that didn't resolve a client keep using the
+  // free-text client_name/client_phone/client_email fields below.
+  @Column({ type: 'uuid', nullable: true })
+  client_id: string | null;
+
   @Column({ type: 'varchar', length: 20, default: 'budget' })
   document_type: string;
 
@@ -57,8 +63,37 @@ export class Budget {
   @Column({ type: 'varchar', length: 20, default: 'draft' })
   status: string;
 
+  // Work lifecycle for service orders (document_type='service_order'):
+  // pending | in_progress | completed | cancelled. NULL for budgets.
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  service_status: string | null;
+
+  @Column({ type: 'date', nullable: true })
+  scheduled_start: string | null;
+
+  @Column({ type: 'date', nullable: true })
+  scheduled_end: string | null;
+
   @Column({ type: 'varchar', length: 500, nullable: true })
   pdf_url: string | null;
+
+  // Random token for the public share link (generated on first share).
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  share_token: string | null;
+
+  // Conversion lineage (orçamento ⇄ OS). Both sides are kept so the UI
+  // can walk forward (budget → OS) and backward (OS → original budget)
+  // without a separate join. `revision_count` increments each time the
+  // document is estornado back to an editable orçamento, driving the
+  // "-R1", "-R2"… suffix on document_number.
+  @Column({ type: 'uuid', nullable: true })
+  converted_from_budget_id: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  converted_to_budget_id: string | null;
+
+  @Column({ type: 'int', default: 0 })
+  revision_count: number;
 
   @Column({ type: 'date', nullable: true })
   valid_until: string | null;

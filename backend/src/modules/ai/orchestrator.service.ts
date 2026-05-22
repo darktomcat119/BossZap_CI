@@ -19,6 +19,7 @@ import {
   isTransient,
   categorize,
 } from '../../common/ai-errors';
+import { signS3GetUrl } from '../../common/s3.util';
 
 interface ProcessMessageInput {
   subscriberId: string;
@@ -176,12 +177,109 @@ export class OrchestratorService {
         parsed.response_text = this.logoUploadInvitation(language);
       }
 
+      // Pending-budget context guard (audit fix #10, May 2026).
+      // If the user replied with a bare negation ("Não", "espera",
+      // "pera ai") AND we have a pending budget within the recent
+      // window, override whatever the LLM picked and route through
+      // the BUDGET_PREVIEW hold path. Without this, GPT routinely
+      // classifies "Não" as GENERAL_QUERY and the pending state is
+      // silently abandoned.
+      if (
+        this.isNegation(text) &&
+        parsed.intent !== 'BUDGET_PREVIEW' &&
+        parsed.intent !== 'BUDGET_CREATE'
+      ) {
+        const prevPending = await this.conversation.getLastPendingBudget(
+          subscriberId,
+        );
+        if (prevPending) {
+          parsed.intent = 'BUDGET_PREVIEW' as Intent;
+          parsed.extracted_data = prevPending;
+        }
+      }
+
       // BUDGET_PREVIEW — the user has provided all required budget info.
       // Instead of creating immediately, we store the extracted data as a
       // pending budget and show a server-computed summary asking for
       // confirmation. No DB write happens here; it happens on BUDGET_CREATE.
       if (parsed.intent === 'BUDGET_PREVIEW') {
         const pendingData = parsed.extracted_data || {};
+        // Safety: refuse to render a preview where every item has zero
+        // unit_price. Janete's audit (May 2026) caught a case where she
+        // said "20m de adesivo, 30m de outro…" without prices and the
+        // bot generated an R$ 0,00 preview that she then accidentally
+        // confirmed (with a voice transcription glitch). Way better to
+        // ask for prices here than to save garbage.
+        const items = (pendingData.items as Array<{ unit_price?: unknown }>) || [];
+        const anyPrice = items.some(
+          (it) => Number(it?.unit_price ?? 0) > 0,
+        );
+        if (items.length > 0 && !anyPrice) {
+          const ask: Record<string, string> = {
+            'pt-BR':
+              '🤔 Quase lá! Pra fechar esse orçamento, me passa o preço de cada item — por exemplo: "adesivo perfurado a R$ 46 o metro, adesivo brilho a R$ 22 o metro…". Aí já te mando o resumo certinho. 💰',
+            en:
+              "🤔 Almost there! To finalise the quote I need a unit price for each item — e.g. \"vinyl decal at R$ 46 / m², glossy at R$ 22 / m²…\". Then I'll send you a clean summary. 💰",
+            es:
+              '🤔 ¡Casi! Para cerrar el presupuesto necesito el precio unitario de cada ítem — p.ej. "vinilo perforado a R$ 46 por metro, brillo a R$ 22…". Te mando el resumen luego. 💰',
+          };
+          parsed.response_text = ask[language] ?? ask['pt-BR'];
+          await this.conversation.saveMessage(
+            subscriberId,
+            'assistant',
+            parsed.response_text,
+            'BUDGET_PREVIEW',
+            // No pending_budget metadata — we don't want a "Sim" to
+            // create the zero-priced budget if the user replies before
+            // sending prices.
+          );
+          await this.incrementUsage(subscriberId);
+          return {
+            intent: 'BUDGET_PREVIEW' as Intent,
+            responseText: parsed.response_text,
+            extractedData: pendingData,
+            actionTaken: 'none',
+          };
+        }
+
+        // If the user said a bare "Não" / "espera" / etc. AND there's
+        // a recent pending budget, treat that turn as a hold, NOT as
+        // a fresh BUDGET_PREVIEW that wipes context. Keep the pending
+        // metadata alive so the next message ("troca o preço pra
+        // R$25") can still merge in. (Audit fix #10, May 2026.)
+        if (this.isNegation(text)) {
+          const prevPending = await this.conversation.getLastPendingBudget(
+            subscriberId,
+          );
+          if (prevPending) {
+            const ack: Record<string, string> = {
+              'pt-BR':
+                '👍 Beleza, vou pausar a criação. Me diz o que quer mudar (item, preço, desconto, cliente…) ou "cancela" pra descartar de vez. 😊',
+              en:
+                "👍 OK, I'll hold off. Tell me what to change (item, price, discount, client…) or say \"cancel\" to scrap it. 😊",
+              es:
+                '👍 Listo, espero. Dime qué cambiar (ítem, precio, descuento, cliente…) o di "cancela" para descartar. 😊',
+            };
+            parsed.response_text = ack[language] ?? ack['pt-BR'];
+            await this.conversation.saveMessage(
+              subscriberId,
+              'assistant',
+              parsed.response_text,
+              'BUDGET_PREVIEW',
+              // Re-persist the SAME pending so the next turn still
+              // finds it within the time window.
+              { pending_budget: prevPending },
+            );
+            await this.incrementUsage(subscriberId);
+            return {
+              intent: 'BUDGET_PREVIEW' as Intent,
+              responseText: parsed.response_text,
+              extractedData: prevPending,
+              actionTaken: 'none',
+            };
+          }
+        }
+
         parsed.response_text = this.formatBudgetPreview(pendingData, language);
         // Persist the extracted data so we can retrieve it when the user
         // confirms. Store it in conversation history metadata with the
@@ -204,6 +302,11 @@ export class OrchestratorService {
 
       let documentUrl: string | undefined;
       let documentFilename: string | undefined;
+      // Optional metadata to persist on the assistant message at the
+      // end of this turn. Currently used by CLIENT_PHOTO_SET's
+      // "needs_photo" branch so the inbound processor can find the
+      // pending client_id on the next incoming image.
+      let pendingMetadata: Record<string, unknown> | undefined;
 
       if (parsed.action_required && parsed.action_type !== 'none') {
         // BUDGET_CREATE — retrieve the pending extracted_data from the
@@ -216,6 +319,42 @@ export class OrchestratorService {
             subscriberId,
           );
           if (pending) {
+            // STRICT confirmation guard. Janete's audit caught a case
+            // where she sent "А, да, шеф-полаг." (Whisper transcribing
+            // a voice note into Cyrillic garbage) and the bot took it
+            // as confirmation, creating a R$ 0,00 budget. From now on,
+            // we only confirm a pending budget if the user's actual
+            // text contains a clear affirmation token.
+            if (!this.isAffirmation(text)) {
+              parsed.intent = 'GENERAL_QUERY' as Intent;
+              parsed.action_required = false;
+              parsed.action_type = 'none';
+              const askAgain: Record<string, string> = {
+                'pt-BR':
+                  '🤔 Não entendi se você confirmou. Pode me responder com *Sim* (gerar PDF) ou *Não* (cancelar)? 😊',
+                en:
+                  "🤔 I'm not sure if that was a confirmation. Could you reply *Yes* (generate the PDF) or *No* (cancel)? 😊",
+                es:
+                  '🤔 No entendí si confirmaste. ¿Puedes responder *Sí* (generar PDF) o *No* (cancelar)? 😊',
+              };
+              parsed.response_text = askAgain[language] ?? askAgain['pt-BR'];
+              await this.conversation.saveMessage(
+                subscriberId,
+                'assistant',
+                parsed.response_text,
+                'BUDGET_PREVIEW',
+                // Keep pending alive for one more turn — user can still
+                // confirm or modify.
+                { pending_budget: pending },
+              );
+              await this.incrementUsage(subscriberId);
+              return {
+                intent: 'BUDGET_PREVIEW' as Intent,
+                responseText: parsed.response_text,
+                extractedData: pending,
+                actionTaken: 'none',
+              };
+            }
             parsed.extracted_data = pending;
           }
         }
@@ -226,6 +365,9 @@ export class OrchestratorService {
           parsed.extracted_data || {},
           language,
           timezone,
+          // Thread the WhatsApp media id through — CLIENT_PHOTO_SET
+          // and any future media-driven intents need it.
+          { mediaId: input.mediaId },
         );
 
         if (!actionResult.success) {
@@ -257,12 +399,24 @@ export class OrchestratorService {
             parsed.response_text = this.budgetCaption(language);
           }
         } else if (parsed.intent === 'SCHEDULE_CREATE') {
-          const event = (actionResult.data || {}) as Record<string, unknown>;
-          parsed.response_text = this.formatScheduleReply(
-            'create',
-            event,
-            language,
-          );
+          const payload = (actionResult.data || {}) as Record<string, unknown>;
+          if (payload.bulk === true) {
+            // Multi-event path — same shape as bulk-cancel.
+            parsed.response_text = this.formatBulkCreateReply(
+              {
+                count: (payload.count as number) ?? 0,
+                events: (payload.events as Record<string, unknown>[]) ?? [],
+                skipped: (payload.skipped as string[]) ?? [],
+              },
+              language,
+            );
+          } else {
+            parsed.response_text = this.formatScheduleReply(
+              'create',
+              payload,
+              language,
+            );
+          }
         } else if (parsed.intent === 'SCHEDULE_UPDATE') {
           const event = (actionResult.data || {}) as Record<string, unknown>;
           parsed.response_text = this.formatScheduleReply(
@@ -271,12 +425,26 @@ export class OrchestratorService {
             language,
           );
         } else if (parsed.intent === 'SCHEDULE_CANCEL') {
-          const event = (actionResult.data || {}) as Record<string, unknown>;
-          parsed.response_text = this.formatScheduleReply(
-            'cancel',
-            event,
-            language,
-          );
+          const payload = (actionResult.data || {}) as Record<string, unknown>;
+          if (payload.bulk === true) {
+            // Bulk path — Janete's "exclua todos" use-case (May 2026
+            // audit fix #5). Report the count + missed list so she
+            // sees what actually happened.
+            parsed.response_text = this.formatBulkCancelReply(
+              {
+                count: (payload.count as number) ?? 0,
+                cancelled: (payload.cancelled as Record<string, unknown>[]) ?? [],
+                missed: (payload.missed as string[]) ?? [],
+              },
+              language,
+            );
+          } else {
+            parsed.response_text = this.formatScheduleReply(
+              'cancel',
+              payload,
+              language,
+            );
+          }
         } else if (parsed.intent === 'PROFILE_UPDATE') {
           parsed.response_text = this.formatProfileUpdate(
             parsed.extracted_data || {},
@@ -288,10 +456,11 @@ export class OrchestratorService {
           )?.field as string | undefined;
 
           if (field === 'logo') {
-            if (subscriber.logo_url) {
+            const logoUrl = await signS3GetUrl(subscriber.logo_url);
+            if (logoUrl) {
               (
                 parsed as GptActionResponse & { media_url?: string }
-              ).media_url = subscriber.logo_url;
+              ).media_url = logoUrl;
               const captions: Record<string, string> = {
                 en: 'Here is your logo 👇',
                 es: 'Aquí está tu logo 👇',
@@ -333,6 +502,76 @@ export class OrchestratorService {
             parsed.intent,
             language,
           );
+        } else if (parsed.intent === 'REPORT_QUERY' && actionResult.data) {
+          // Deterministic report reply — analytics.queryReport already
+          // formatted the WhatsApp text with the actual numbers; we
+          // never let the LLM summarize this case because hallucinated
+          // totals here would mislead the business decision.
+          const reportData = (actionResult.data as Record<string, unknown>)
+            ?.data as Record<string, unknown> | undefined;
+          const formatted =
+            (reportData?.formattedText as string | undefined) ??
+            this.formatEmptyQueryReply('FINANCE_QUERY', language);
+          parsed.response_text = formatted;
+        } else if (parsed.intent === 'CLIENT_QUERY' && actionResult.data) {
+          // Deterministic CRM reply — client contact + outstanding balance.
+          parsed.response_text = this.formatClientQueryReply(
+            actionResult.data as Record<string, unknown>,
+            language,
+          );
+        } else if (parsed.intent === 'CLIENT_QUERY' && !actionResult.data) {
+          parsed.response_text = this.formatEmptyQueryReply(
+            parsed.intent,
+            language,
+          );
+        } else if (
+          parsed.intent === 'CLIENT_PHOTO_SET' &&
+          actionResult.data
+        ) {
+          // CLIENT_PHOTO_SET handler returns a state machine result.
+          // We turn each state into a deterministic emoji-rich reply and,
+          // for the two-turn case, persist the pending client_id on the
+          // assistant message so the next incoming image finds it.
+          const result = actionResult.data as Record<string, unknown>;
+          const state = result.state as string;
+          if (state === 'not_found') {
+            parsed.response_text = this.formatClientPhotoNotFound(
+              result.client_name as string,
+              language,
+            );
+          } else if (state === 'ambiguous') {
+            parsed.response_text = this.formatClientPhotoAmbiguous(
+              result.client_name as string,
+              (result.candidates as Array<{
+                id: string;
+                name: string;
+                phone: string | null;
+              }>) ?? [],
+              language,
+            );
+          } else if (state === 'needs_photo') {
+            const clientId = result.client_id as string;
+            const clientName = result.client_name as string;
+            parsed.response_text = this.formatClientPhotoNeedsPhoto(
+              clientName,
+              language,
+            );
+            // Persist pending state on the assistant message metadata —
+            // the inbound processor will pick this up on the next
+            // incoming image (10-min window, same pattern as
+            // LOGO_UPLOAD_REQUEST).
+            pendingMetadata = {
+              pending_client_photo: {
+                client_id: clientId,
+                client_name: clientName,
+              },
+            };
+          } else if (state === 'saved') {
+            parsed.response_text = this.formatClientPhotoSaved(
+              result.client_name as string,
+              language,
+            );
+          }
         } else if (this.isQueryIntent(parsed.intent) && actionResult.data) {
           // Empty-result short-circuit: never let the LLM "summarize" an
           // empty row set, because it tends to invent rows to fill the
@@ -387,6 +626,7 @@ export class OrchestratorService {
         'assistant',
         contextText,
         parsed.intent,
+        pendingMetadata,
       );
 
       await this.incrementUsage(subscriberId);
@@ -423,12 +663,77 @@ export class OrchestratorService {
     }
   }
 
+  /**
+   * Detect negation words ("não", "no", "espera", "cancela"). When
+   * the user replies with these to a BUDGET_PREVIEW we keep the
+   * pending state alive so a follow-up edit doesn't lose context.
+   * (Audit fix #10, May 2026.)
+   */
+  private isNegation(text: string | undefined): boolean {
+    if (!text) return false;
+    const normalized = text
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9\s]/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!normalized) return false;
+    const NO = new Set([
+      'nao', 'no', 'nope', 'cancela', 'cancelar', 'cancel',
+      'espera', 'esperar', 'wait', 'aguarda',
+      'pera', 'pera ai', 'pera ae', 'hold on',
+      'errado', 'errada', 'wrong', 'incorreto', 'incorrect',
+    ]);
+    if (NO.has(normalized)) return true;
+    const firstWord = normalized.split(' ')[0];
+    return NO.has(firstWord);
+  }
+
+  /**
+   * Strict affirmation detector. Accepts only clear yes/proceed
+   * tokens in pt-BR, en, es. Anything ambiguous (Cyrillic garbage,
+   * empty strings, single emoji, unrelated text) fails this check
+   * and the orchestrator re-asks for confirmation. See Janete's
+   * "А, да, шеф-полаг." case in the May 2026 audit.
+   */
+  private isAffirmation(text: string | undefined): boolean {
+    if (!text) return false;
+    const normalized = text
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9\s]/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!normalized) return false;
+    const YES = new Set([
+      'sim', 'ok', 'oki', 'okay', 'okey', 'beleza', 'blz', 'show',
+      'pode', 'podemos', 'pode sim', 'pode ser', 'manda', 'manda bala',
+      'manda ver', 'envia', 'pode enviar', 'confirma', 'confirmo',
+      'confirmado', 'gera', 'pode gerar', 'gerar', 'isso', 'isso ai',
+      'yes', 'yep', 'sure', 'go', 'go ahead', 'send', 'proceed',
+      'si', 'claro', 'dale', 'adelante',
+      'positivo', 'afirmativo',
+    ]);
+    if (YES.has(normalized)) return true;
+    // Also accept if the message starts with one of these and is short
+    // (≤ 4 words) — e.g. "sim, pode gerar".
+    const firstWord = normalized.split(' ')[0];
+    if (YES.has(firstWord) && normalized.split(' ').length <= 4) return true;
+    return false;
+  }
+
   private isQueryIntent(intent: string): boolean {
     return (
       intent === 'SCHEDULE_QUERY' ||
       intent === 'FINANCE_QUERY' ||
+      intent === 'REPORT_QUERY' ||
       intent === 'BUDGET_QUERY' ||
       intent === 'PRODUCT_QUERY' ||
+      intent === 'CLIENT_QUERY' ||
       intent === 'PROFILE_QUERY'
     );
   }
@@ -451,6 +756,7 @@ export class OrchestratorService {
       intent === 'FINANCE_INCOME' ||
       intent === 'FINANCE_EXPENSE' ||
       intent === 'BUDGET_CREATE' ||
+      intent === 'CLIENT_PHOTO_SET' ||
       intent === 'PROFILE_UPDATE' ||
       intent === 'LANGUAGE_CHANGE'
     );
@@ -464,6 +770,7 @@ export class OrchestratorService {
     if (intent === 'FINANCE_INCOME') return 'register_income';
     if (intent === 'FINANCE_EXPENSE') return 'register_expense';
     if (intent === 'BUDGET_CREATE') return 'create_budget';
+    if (intent === 'CLIENT_PHOTO_SET') return 'update_client_photo';
     if (intent === 'PROFILE_UPDATE') return 'update_profile';
     if (intent === 'LANGUAGE_CHANGE') return 'change_language';
     return 'none';
@@ -553,6 +860,12 @@ export class OrchestratorService {
         es: '🔎 No encontré ese ítem en tu catálogo.\n\nPuedes agregarlo desde app.bosszap.com.br o dime el precio que quieres usar. 😊',
         en: "🔎 I couldn't find that item in your catalog.\n\nYou can add it at app.bosszap.com.br or tell me the price you want to use. 😊",
       },
+      CLIENT_QUERY: {
+        'pt-BR':
+          '👤 Não encontrei esse cliente cadastrado.\n\nVocê pode cadastrar pelo painel em app.bosszap.com.br, em "Clientes". 😊',
+        es: '👤 No encontré ese cliente registrado.\n\nPuedes agregarlo desde app.bosszap.com.br, en "Clientes". 😊',
+        en: "👤 I couldn't find that client.\n\nYou can add them at app.bosszap.com.br under \"Clients\". 😊",
+      },
     };
     const byIntent = messages[intent] || messages.SCHEDULE_QUERY;
     return byIntent[language] || byIntent['pt-BR'];
@@ -612,6 +925,121 @@ export class OrchestratorService {
       stockLine +
       `\n\nQuer que eu inclua em um orçamento? 😊`
     );
+  }
+
+  /**
+   * Server-rendered reply for a single CRM hit: contact info + how much
+   * the client still owes (sum of draft/sent budgets). The executor
+   * passes a ClientSummary ({ client, budgets_total, pending_total, ... }).
+   */
+  private formatClientQueryReply(
+    summary: Record<string, unknown>,
+    language: string,
+  ): string {
+    const client = (summary.client ?? {}) as Record<string, unknown>;
+    const name = (client.name as string | undefined) ?? '—';
+    const phone = (client.phone as string | undefined) ?? null;
+    const email = (client.email as string | undefined) ?? null;
+    const fmt = (v: unknown) =>
+      new Intl.NumberFormat('pt-BR', {
+        style: 'currency',
+        currency: 'BRL',
+      }).format(Number(v ?? 0) || 0);
+    const pendingTotal = Number(summary.pending_total ?? 0) || 0;
+    const pendingCount = Number(summary.pending_count ?? 0) || 0;
+    const budgetsTotal = Number(summary.budgets_total ?? 0) || 0;
+    const budgetsCount = Number(summary.budgets_count ?? 0) || 0;
+
+    const contactLines: string[] = [];
+    if (phone) contactLines.push(`📱 ${phone}`);
+    if (email) contactLines.push(`📧 ${email}`);
+    const contact = contactLines.length
+      ? '\n' + contactLines.join('\n')
+      : '';
+
+    if (language === 'es') {
+      const owes =
+        pendingTotal > 0
+          ? `\n\n💰 Pendiente de pago: ${fmt(pendingTotal)} (${pendingCount} presupuesto${pendingCount === 1 ? '' : 's'})`
+          : '\n\n✅ Sin saldo pendiente.';
+      const hist =
+        budgetsCount > 0
+          ? `\n📋 ${budgetsCount} presupuesto${budgetsCount === 1 ? '' : 's'} en total (${fmt(budgetsTotal)})`
+          : '';
+      return `👤 ${name}${contact}${owes}${hist}`;
+    }
+    if (language === 'en') {
+      const owes =
+        pendingTotal > 0
+          ? `\n\n💰 Outstanding: ${fmt(pendingTotal)} (${pendingCount} quote${pendingCount === 1 ? '' : 's'})`
+          : '\n\n✅ Nothing outstanding.';
+      const hist =
+        budgetsCount > 0
+          ? `\n📋 ${budgetsCount} quote${budgetsCount === 1 ? '' : 's'} total (${fmt(budgetsTotal)})`
+          : '';
+      return `👤 ${name}${contact}${owes}${hist}`;
+    }
+
+    const owes =
+      pendingTotal > 0
+        ? `\n\n💰 Em aberto: ${fmt(pendingTotal)} (${pendingCount} orçamento${pendingCount === 1 ? '' : 's'})`
+        : '\n\n✅ Sem saldo em aberto.';
+    const hist =
+      budgetsCount > 0
+        ? `\n📋 ${budgetsCount} orçamento${budgetsCount === 1 ? '' : 's'} no total (${fmt(budgetsTotal)})`
+        : '';
+    return `👤 ${name}${contact}${owes}${hist}`;
+  }
+
+  // ─── CLIENT_PHOTO_SET replies ──────────────────────────────────
+  private formatClientPhotoNotFound(name: string, language: string): string {
+    if (language === 'es') {
+      return `🤔 No encontré un cliente con el nombre "${name}".\n\nVerifica el nombre o agrégalo en app.bosszap.com.br > Clientes.`;
+    }
+    if (language === 'en') {
+      return `🤔 I couldn't find a client named "${name}".\n\nDouble-check the name or add them at app.bosszap.com.br > Clients.`;
+    }
+    return `🤔 Não encontrei nenhum cliente com o nome "${name}".\n\nConfere o nome ou cadastra em app.bosszap.com.br > Clientes.`;
+  }
+
+  private formatClientPhotoAmbiguous(
+    queriedName: string,
+    candidates: Array<{ id: string; name: string; phone: string | null }>,
+    language: string,
+  ): string {
+    const lines = candidates
+      .map((c, i) => `${i + 1}. ${c.name}${c.phone ? ` — ${c.phone}` : ''}`)
+      .join('\n');
+    if (language === 'es') {
+      return `🤔 Tengo ${candidates.length} clientes con "${queriedName}":\n\n${lines}\n\n¿De quién quieres actualizar la foto? Dime el nombre completo.`;
+    }
+    if (language === 'en') {
+      return `🤔 I have ${candidates.length} clients matching "${queriedName}":\n\n${lines}\n\nWhose photo do you want to update? Send the full name.`;
+    }
+    return `🤔 Tenho ${candidates.length} clientes com "${queriedName}":\n\n${lines}\n\nDe qual deles você quer atualizar a foto? Me manda o nome completo.`;
+  }
+
+  private formatClientPhotoNeedsPhoto(
+    name: string,
+    language: string,
+  ): string {
+    if (language === 'es') {
+      return `📸 Perfecto — voy a actualizar la foto de *${name}*.\n\nManda la foto ahora aquí en el chat. 😊`;
+    }
+    if (language === 'en') {
+      return `📸 Perfect — I'll update *${name}*'s photo.\n\nSend the photo here in the chat now. 😊`;
+    }
+    return `📸 Beleza! Vou atualizar a foto de *${name}*.\n\nManda a foto aqui no chat agora. 😊`;
+  }
+
+  private formatClientPhotoSaved(name: string, language: string): string {
+    if (language === 'es') {
+      return `✅ ¡Listo! Foto de *${name}* actualizada. 📸\n\nLa próxima vez que abras la lista de clientes, ahí estará.`;
+    }
+    if (language === 'en') {
+      return `✅ Done! *${name}*'s photo is updated. 📸\n\nIt'll show up the next time you open the clients list.`;
+    }
+    return `✅ Pronto! Foto da *${name}* atualizada. 📸\n\nDá pra ver na sua lista de clientes na próxima vez que abrir.`;
   }
 
   private formatFinanceReply(
@@ -695,6 +1123,133 @@ export class OrchestratorService {
     const m = String(raw).match(/^(\d{1,2}):(\d{2})/);
     if (!m) return raw;
     return `${m[1].padStart(2, '0')}:${m[2]}`;
+  }
+
+  /**
+   * Bulk-create reply formatter. Triggered when the user listed
+   * multiple events in one message ("agenda comprar flores E ir na
+   * Unimed E terapias do Pedro") and the executor looped over
+   * events=[...] (audit fix #9).
+   */
+  private formatBulkCreateReply(
+    payload: {
+      count: number;
+      events: Record<string, unknown>[];
+      skipped: string[];
+    },
+    language: string,
+  ): string {
+    const { count, events, skipped } = payload;
+    const lines = events.slice(0, 5).map((e) => {
+      const title = (e.title as string) ?? '—';
+      const date = (e.event_date as string) ?? '';
+      const time = (e.event_time as string) ?? '';
+      const when = [date, time].filter(Boolean).join(' ');
+      return when ? `• ${title} — ${when}` : `• ${title}`;
+    });
+    const remaining = events.length > 5 ? events.length - 5 : 0;
+
+    if (language === 'en') {
+      const head = `📅 Scheduled ${count} event${count === 1 ? '' : 's'}:`;
+      const tail: string[] = [];
+      if (remaining > 0) tail.push(`…and ${remaining} more.`);
+      if (skipped.length > 0) {
+        tail.push(`⚠️ Couldn't schedule: ${skipped.join(', ')}.`);
+      }
+      tail.push('\nAll set! 🚀');
+      return [head, ...lines, ...tail].join('\n');
+    }
+    if (language === 'es') {
+      const head = `📅 Agendé ${count} compromiso${count === 1 ? '' : 's'}:`;
+      const tail: string[] = [];
+      if (remaining > 0) tail.push(`…y ${remaining} más.`);
+      if (skipped.length > 0) {
+        tail.push(`⚠️ No pude agendar: ${skipped.join(', ')}.`);
+      }
+      tail.push('\n¡Listo! 🚀');
+      return [head, ...lines, ...tail].join('\n');
+    }
+    const head = `📅 Agendei ${count} compromisso${count === 1 ? '' : 's'}:`;
+    const tail: string[] = [];
+    if (remaining > 0) tail.push(`…e mais ${remaining}.`);
+    if (skipped.length > 0) {
+      tail.push(`⚠️ Não consegui agendar: ${skipped.join(', ')}.`);
+    }
+    tail.push('\nProntinho! 🚀');
+    return [head, ...lines, ...tail].join('\n');
+  }
+
+  /**
+   * Bulk-cancel reply formatter. Triggered when the action executor
+   * cancelled multiple events in one turn (Janete's "exclua todos"
+   * case). Shows count + which titles were processed + any that
+   * couldn't be matched so she knows nothing was missed.
+   */
+  private formatBulkCancelReply(
+    payload: {
+      count: number;
+      cancelled: Record<string, unknown>[];
+      missed: string[];
+    },
+    language: string,
+  ): string {
+    const { count, cancelled, missed } = payload;
+    const titles = cancelled
+      .map((e) => (e.title as string | undefined) ?? '—')
+      .slice(0, 5);
+    const remaining =
+      cancelled.length > 5 ? cancelled.length - 5 : 0;
+
+    if (language === 'en') {
+      if (count === 0) {
+        return `🤔 I didn't find any events to cancel for that period.`;
+      }
+      const lines = [
+        `✅ Cancelled ${count} event${count === 1 ? '' : 's'}:`,
+        ...titles.map((t) => `• ${t}`),
+      ];
+      if (remaining > 0) lines.push(`…and ${remaining} more.`);
+      if (missed.length > 0) {
+        lines.push(
+          `⚠️ Couldn't find: ${missed.join(', ')} — already cancelled or different title?`,
+        );
+      }
+      lines.push('\nAnything else? 😊');
+      return lines.join('\n');
+    }
+    if (language === 'es') {
+      if (count === 0) {
+        return `🤔 No encontré compromisos para cancelar en ese período.`;
+      }
+      const lines = [
+        `✅ Cancelé ${count} compromiso${count === 1 ? '' : 's'}:`,
+        ...titles.map((t) => `• ${t}`),
+      ];
+      if (remaining > 0) lines.push(`…y ${remaining} más.`);
+      if (missed.length > 0) {
+        lines.push(
+          `⚠️ No encontré: ${missed.join(', ')} — ¿ya cancelado o con otro título?`,
+        );
+      }
+      lines.push('\n¿Algo más? 😊');
+      return lines.join('\n');
+    }
+    // pt-BR
+    if (count === 0) {
+      return `🤔 Não encontrei nenhum compromisso pra cancelar nesse período.`;
+    }
+    const lines = [
+      `✅ Cancelei ${count} compromisso${count === 1 ? '' : 's'}:`,
+      ...titles.map((t) => `• ${t}`),
+    ];
+    if (remaining > 0) lines.push(`…e mais ${remaining}.`);
+    if (missed.length > 0) {
+      lines.push(
+        `⚠️ Não achei: ${missed.join(', ')} — já estava cancelado ou tem outro nome?`,
+      );
+    }
+    lines.push('\nMais alguma coisa? 😊');
+    return lines.join('\n');
   }
 
   private formatScheduleReply(
@@ -1229,13 +1784,32 @@ export class OrchestratorService {
       (sum, item) => sum + this.round2(item.quantity * item.unit_price),
       0,
     );
-    const discountAmt =
-      typeof data.discount_amount === 'number' && data.discount_amount > 0
-        ? this.round2(data.discount_amount)
-        : typeof data.discount_percentage === 'number' &&
-            data.discount_percentage > 0
-          ? this.round2((subtotal * data.discount_percentage) / 100)
-          : 0;
+    // Discount precedence (audit fix #6, May 2026):
+    //   1. target_total ("quero que o total seja 3.800") → discount =
+    //      subtotal − target_total, clamped to [0, subtotal]. Solves
+    //      the case where the LLM was doing the arithmetic and
+    //      botching it 3 times out of 4.
+    //   2. discount_amount (fixed BRL)
+    //   3. discount_percentage (resolved to amount from subtotal)
+    let discountAmt = 0;
+    const targetTotal =
+      typeof data.target_total === 'number' && data.target_total >= 0
+        ? this.round2(data.target_total)
+        : null;
+    if (targetTotal !== null && targetTotal <= subtotal) {
+      discountAmt = this.round2(subtotal - targetTotal);
+    } else if (
+      typeof data.discount_amount === 'number' &&
+      data.discount_amount > 0
+    ) {
+      discountAmt = this.round2(data.discount_amount);
+    } else if (
+      typeof data.discount_percentage === 'number' &&
+      data.discount_percentage > 0
+    ) {
+      discountAmt = this.round2((subtotal * data.discount_percentage) / 100);
+    }
+    if (discountAmt > subtotal) discountAmt = subtotal;
     const total = this.round2(subtotal - discountAmt);
 
     const brl = (n: number) =>

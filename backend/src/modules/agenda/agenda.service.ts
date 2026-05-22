@@ -38,6 +38,40 @@ export class AgendaService {
     return this.eventRepo.save(event);
   }
 
+  /**
+   * Returns the existing duplicate event if there's already a
+   * `scheduled` event with the same (title, date, time-or-null) for
+   * this subscriber created in the last N seconds. Used by the AI
+   * orchestrator to skip the re-fire pattern where every
+   * "obrigada"/"ok" follow-up triggers SCHEDULE_CREATE again.
+   * (Janete's chat, May 2026 audit: 3 identical "Consulta médica"
+   * rows from a single user intent.)
+   */
+  async existsRecentDuplicate(
+    subscriberId: string,
+    opts: {
+      title: string;
+      event_date: string;
+      event_time?: string;
+      within_seconds: number;
+    },
+  ): Promise<Event | null> {
+    const cutoff = new Date(Date.now() - opts.within_seconds * 1000);
+    const qb = this.eventRepo
+      .createQueryBuilder('e')
+      .where('e.subscriber_id = :sid', { sid: subscriberId })
+      .andWhere('LOWER(e.title) = LOWER(:title)', { title: opts.title })
+      .andWhere('e.event_date = :date', { date: opts.event_date })
+      .andWhere("e.status = 'scheduled'")
+      .andWhere('e.created_at >= :cutoff', { cutoff });
+    if (opts.event_time) {
+      qb.andWhere('e.event_time = :time', { time: opts.event_time });
+    } else {
+      qb.andWhere('e.event_time IS NULL');
+    }
+    return (await qb.limit(1).getOne()) ?? null;
+  }
+
   async findById(subscriberId: string, eventId: string): Promise<Event> {
     const event = await this.eventRepo.findOne({
       where: { id: eventId, subscriber_id: subscriberId },

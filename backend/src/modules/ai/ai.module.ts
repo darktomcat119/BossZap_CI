@@ -16,6 +16,8 @@ import { BudgetModule } from '../budget/budget.module';
 import { AnalyticsModule } from '../analytics/analytics.module';
 import { SubscriberCategoriesModule } from '../subscriber-categories/subscriber-categories.module';
 import { ProductsModule } from '../products/products.module';
+import { ClientsModule } from '../clients/clients.module';
+import { WhatsappModule } from '../whatsapp/whatsapp.module';
 
 @Module({
   imports: [
@@ -27,6 +29,10 @@ import { ProductsModule } from '../products/products.module';
     forwardRef(() => BudgetModule),
     forwardRef(() => AnalyticsModule),
     forwardRef(() => ProductsModule),
+    forwardRef(() => ClientsModule),
+    // For the CLIENT_PHOTO_SET intent — ActionExecutor needs to
+    // download incoming WhatsApp images and push them to S3.
+    forwardRef(() => WhatsappModule),
   ],
   providers: [
     OrchestratorService,
@@ -36,6 +42,6 @@ import { ProductsModule } from '../products/products.module';
     ActionExecutorService,
     GptService,
   ],
-  exports: [OrchestratorService, ConversationService],
+  exports: [OrchestratorService, ConversationService, ActionExecutorService],
 })
 export class AiModule {}

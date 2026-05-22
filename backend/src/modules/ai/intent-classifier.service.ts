@@ -9,9 +9,12 @@ export type Intent =
   | 'FINANCE_INCOME'
   | 'FINANCE_EXPENSE'
   | 'FINANCE_QUERY'
+  | 'REPORT_QUERY'
   | 'BUDGET_CREATE'
   | 'BUDGET_QUERY'
   | 'PRODUCT_QUERY'
+  | 'CLIENT_QUERY'
+  | 'CLIENT_PHOTO_SET'
   | 'SERVICE_ORDER_CREATE'
   | 'PROFILE_UPDATE'
   | 'PROFILE_QUERY'
@@ -37,10 +40,13 @@ Classify the user's message into ONE of these intents:
 - SCHEDULE_CANCEL: Cancelling an appointment
 - FINANCE_INCOME: Registering money received
 - FINANCE_EXPENSE: Registering money spent
-- FINANCE_QUERY: Asking about financial data
+- FINANCE_QUERY: Asking about specific financial records ("quanto o João me deve", "despesas com tinta", "vendas do dia 10")
+- REPORT_QUERY: Asking for an OVERVIEW / SUMMARY / REPORT covering the whole business — keywords: "relatório", "resumo do mês", "como foi o mês", "como tá o negócio", "manda o relatório", "report", "summary", "balance", "balanço". Extract optional "period" hint: "este mês" (default) | "mês passado" | "este ano" | "últimos 7 dias" | "últimos 30 dias". When the user says "manda o relatório" with no period, default to this month.
 - BUDGET_CREATE: Creating a new quote/budget
 - BUDGET_QUERY: Asking about existing quotes
 - PRODUCT_QUERY: Asking about a product/service price in the catalog ("quanto custa X?")
+- CLIENT_QUERY: Asking about a client ("dados da Maria", "quanto a Maria me deve")
+- CLIENT_PHOTO_SET: Setting or updating a client's profile photo / avatar. Phrasings include "foto da Maria", "atualiza a foto do João", "essa é a foto do cliente Carlos", "muda a foto da Ana", "photo of client X", "set client X picture". Extract client_name from the utterance. This intent fires both when the user attached an image AND when they only said the words (the system handles the two-turn flow either way).
 - SERVICE_ORDER_CREATE: Creating a service order
 - PROFILE_UPDATE: Updating business profile info
 - LANGUAGE_CHANGE: Changing preferred language

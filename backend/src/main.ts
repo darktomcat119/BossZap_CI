@@ -7,8 +7,13 @@ import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { LoggerService } from './config/logger.service';
+import { initSentry } from './config/sentry';
 
 async function bootstrap() {
+  // No-op unless SENTRY_DSN is set; init before app creation so early
+  // failures are still captured.
+  const sentryEnabled = initSentry();
+
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
     rawBody: true,
@@ -17,6 +22,7 @@ async function bootstrap() {
   const configService = app.get(ConfigService);
   const logger = app.get(LoggerService);
   app.useLogger(logger);
+  if (sentryEnabled) logger.log('Sentry error tracking enabled', 'Bootstrap');
 
   app.use(helmet());
   app.enableCors({

@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { captureException } from '../../config/sentry';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -39,11 +40,17 @@ export class HttpExceptionFilter implements ExceptionFilter {
         }
       }
     } else if (exception instanceof Error) {
-      // Non-HTTP exceptions are unexpected — log with stack
+      // Non-HTTP exceptions are unexpected — log with stack + report.
       this.logger.error(
         `${request.method} ${request.url} → 500: ${exception.message}`,
         exception.stack,
       );
+      captureException(exception);
+    }
+
+    // Report 5xx HttpExceptions too (e.g. explicit InternalServerError).
+    if (exception instanceof HttpException && status >= 500) {
+      captureException(exception);
     }
 
     if (exception instanceof HttpException && status >= 400) {

@@ -21,6 +21,10 @@ import { PaymentsModule } from './modules/payments/payments.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { SubscriberCategoriesModule } from './modules/subscriber-categories/subscriber-categories.module';
 import { ProductsModule } from './modules/products/products.module';
+import { ClientsModule } from './modules/clients/clients.module';
+import { RemindersModule } from './modules/reminders/reminders.module';
+import { PixModule } from './modules/pix/pix.module';
+import { SearchModule } from './modules/search/search.module';
 import { LoggerService } from './config/logger.service';
 
 @Module({
@@ -69,6 +73,10 @@ import { LoggerService } from './config/logger.service';
     NotificationsModule,
     SubscriberCategoriesModule,
     ProductsModule,
+    ClientsModule,
+    RemindersModule,
+    PixModule,
+    SearchModule,
   ],
   providers: [LoggerService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
   exports: [LoggerService],

@@ -84,19 +84,58 @@ export class ConversationService {
     withinMinutes = 30,
   ): Promise<Record<string, unknown> | null> {
     const cutoff = new Date(Date.now() - withinMinutes * 60 * 1000);
+    // Look for the most recent assistant message that carries a
+    // pending_budget metadata blob, regardless of intent. This lets
+    // a conversation like Preview → "Não, troca o item 2" → "ok" →
+    // "Sim, gera" still find the pending budget two turns back.
+    // (Audit fix #10, May 2026: previously this query filtered by
+    // intent='BUDGET_PREVIEW' so any negation in between wiped the
+    // user's context.)
+    const candidates = await this.historyRepo.find({
+      where: {
+        subscriber_id: subscriberId,
+        role: 'assistant',
+        created_at: MoreThan(cutoff),
+      },
+      order: { created_at: 'DESC' },
+      take: 10,
+    });
+    for (const message of candidates) {
+      const meta = message.metadata as
+        | { pending_budget?: Record<string, unknown> }
+        | undefined;
+      if (meta?.pending_budget) return meta.pending_budget;
+    }
+    return null;
+  }
+
+  /**
+   * Look up the most recent `pending_client_photo` metadata persisted
+   * by a CLIENT_PHOTO_SET turn. Used by the inbound processor to
+   * route the next incoming image to the right client. 10-minute
+   * window matches LOGO_UPLOAD_REQUEST so the two flows feel
+   * consistent.
+   */
+  async getLastPendingClientPhoto(
+    subscriberId: string,
+    withinMinutes = 10,
+  ): Promise<{ client_id: string; client_name: string } | null> {
+    const cutoff = new Date(Date.now() - withinMinutes * 60 * 1000);
     const message = await this.historyRepo.findOne({
       where: {
         subscriber_id: subscriberId,
         role: 'assistant',
-        intent: 'BUDGET_PREVIEW',
+        intent: 'CLIENT_PHOTO_SET',
         created_at: MoreThan(cutoff),
       },
       order: { created_at: 'DESC' },
     });
     if (!message?.metadata) return null;
-    return (
-      (message.metadata as { pending_budget?: Record<string, unknown> })
-        .pending_budget ?? null
-    );
+    const pending = (
+      message.metadata as {
+        pending_client_photo?: { client_id: string; client_name: string };
+      }
+    ).pending_client_photo;
+    return pending ?? null;
   }
 }

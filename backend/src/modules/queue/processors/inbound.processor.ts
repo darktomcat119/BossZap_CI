@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
 import { QUEUE_NAMES } from '../constants';
 import { OrchestratorService } from '../../ai/orchestrator.service';
+import { ActionExecutorService } from '../../ai/action-executor.service';
 import { ConversationService } from '../../ai/conversation.service';
 import { WhatsappService } from '../../whatsapp/whatsapp.service';
 import { MediaService } from '../../whatsapp/media.service';
@@ -18,6 +19,7 @@ export class InboundProcessor extends WorkerHost {
 
   constructor(
     private readonly orchestrator: OrchestratorService,
+    private readonly actionExecutor: ActionExecutorService,
     private readonly conversation: ConversationService,
     private readonly whatsapp: WhatsappService,
     private readonly media: MediaService,
@@ -34,6 +36,35 @@ export class InboundProcessor extends WorkerHost {
     try {
       const subscriberId = await this.resolveSubscriberId(message.from);
 
+      // Authorization gate (Mega Print May 21, 2026). Subscribers in
+      // suspended / cancelled / inactive get a polite one-liner and
+      // the orchestrator is skipped entirely — no LLM tokens spent,
+      // no DB writes, no media downloads. They can still talk to a
+      // human via the link, just not the bot's automated features.
+      const gate = await this.subscribers.findById(subscriberId);
+      if (gate && BOT_BLOCKED_STATUSES.has(gate.status)) {
+        const message_by_status: Record<string, string> = {
+          suspended:
+            '⏸️ Sua conta BossZap está pausada no momento. Pra reativar e voltar a usar o bot, acesse app.bosszap.com.br ou fale com nosso suporte. 🙏',
+          cancelled:
+            '❌ Sua assinatura BossZap foi cancelada. Pra começar de novo, acesse app.bosszap.com.br/register. 😊',
+          inactive:
+            '💤 Sua conta BossZap está inativa. Acesse app.bosszap.com.br pra reativar. 🙏',
+        };
+        const reply =
+          message_by_status[gate.status] ?? message_by_status.suspended;
+        await this.whatsapp.sendText({
+          to: message.from,
+          text: reply,
+          subscriberId,
+          priority: 'P2',
+        });
+        this.logger.log(
+          `Blocked message from ${message.from} (status=${gate.status})`,
+        );
+        return;
+      }
+
       await this.windowTracker.updateWindow(subscriberId);
 
       let textContent = message.text || '';
@@ -44,6 +75,46 @@ export class InboundProcessor extends WorkerHost {
 
       if (message.type === 'image' && message.mediaId) {
         const subscriber = await this.subscribers.findById(subscriberId);
+
+        // Two-turn client photo flow (Mega Print May 2026): if the
+        // previous assistant message asked the user to send a client
+        // photo, route this image straight to applyClientPhoto. Check
+        // this BEFORE the logo path so "manda foto da Maria → [photo]"
+        // doesn't get misread as a logo upload.
+        const pendingClientPhoto =
+          await this.conversation.getLastPendingClientPhoto(subscriberId);
+
+        if (pendingClientPhoto) {
+          try {
+            const updated = await this.actionExecutor.applyClientPhoto(
+              subscriberId,
+              pendingClientPhoto.client_id,
+              message.mediaId,
+            );
+            // Send the styled confirmation directly here (skip the
+            // orchestrator turn — same shortcut the logo flow uses
+            // when status === 'onboarding').
+            await this.whatsapp.sendText({
+              to: message.from,
+              text: `✅ Pronto! Foto da *${updated.name}* atualizada. 📸`,
+              subscriberId,
+              priority: 'P2',
+            });
+            this.logger.log(
+              `Applied pending client photo: subscriber=${subscriberId} client=${updated.id}`,
+            );
+            return;
+          } catch (err) {
+            this.logger.warn(
+              `Pending client photo apply failed for ${subscriberId}: ${
+                err instanceof Error ? err.message : String(err)
+              }`,
+            );
+            // Fall through to the regular image-handling path so we
+            // still react to the message somehow.
+          }
+        }
+
         const expectingLogo =
           subscriber.status === 'onboarding' ||
           (await this.recentlyInvitedLogoUpload(subscriberId));
@@ -172,3 +243,17 @@ export class InboundProcessor extends WorkerHost {
     return newSubscriber.id;
   }
 }
+
+/**
+ * Statuses that block all bot interaction. Anyone in these states
+ * gets a one-line "your account is X" reply and the orchestrator is
+ * skipped entirely — no DB writes, no LLM calls, no media downloads.
+ * Janete's May 21 ask: "create the safeguards to prevent unauthorized
+ * accesses" — admin suspends a subscriber, bot must stop responding
+ * to features (but can still tell them why).
+ */
+export const BOT_BLOCKED_STATUSES = new Set([
+  'suspended',
+  'cancelled',
+  'inactive',
+]);
