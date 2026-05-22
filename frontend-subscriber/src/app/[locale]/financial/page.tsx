@@ -511,7 +511,7 @@ export default function FinancialPage() {
 
   return (
     <>
-      <div className="p-4 md:p-6 lg:p-8">
+      <div className="p-3 md:p-6 lg:p-8">
         {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <h1 className="text-2xl font-bold text-text-primary md:text-3xl">
@@ -583,7 +583,7 @@ export default function FinancialPage() {
               ] as const).map((card) => (
                 <div key={card.label} className="rounded-xl border border-border bg-surface p-5 shadow-sm">
                   <p className="text-sm text-text-secondary">{card.label}</p>
-                  <p className={cn("mt-1 text-2xl font-bold", card.color)}>
+                  <p className={cn("mt-1 text-2xl font-bold tabular-nums", card.color)}>
                     R$ {(parseFloat(String(card.value)) || 0).toFixed(2).replace(".", ",")}
                   </p>
                 </div>
@@ -697,7 +697,7 @@ export default function FinancialPage() {
                         </td>
                         <td
                           className={cn(
-                            "px-3 py-3 text-right font-semibold",
+                            "px-3 py-3 text-right font-semibold tabular-nums",
                             rec.type === "income" ? "text-success" : "text-danger",
                           )}
                         >

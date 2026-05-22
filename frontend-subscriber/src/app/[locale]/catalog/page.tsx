@@ -92,7 +92,7 @@ export default function CatalogPage() {
   };
 
   return (
-    <div className="p-4 md:p-6 lg:p-8">
+    <div className="p-3 md:p-6 lg:p-8">
       {/* Title + primary action */}
       <div className="flex items-center justify-between gap-3">
         <div>
@@ -231,7 +231,7 @@ export default function CatalogPage() {
                 </div>
 
                 <div className="text-right">
-                  <div className="text-sm font-semibold text-text-primary">
+                  <div className="text-sm font-semibold tabular-nums text-text-primary">
                     {fmtBRL(Number(p.price))}
                   </div>
                 </div>

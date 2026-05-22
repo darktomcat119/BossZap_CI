@@ -25,8 +25,10 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   const switchLocale = (locale: string) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     router.replace(pathname, { locale: locale as any });
     setLangMenuOpen(false);
   };
@@ -146,7 +148,11 @@ export default function LoginPage() {
               </div>
 
               <div className="text-right">
-                <button type="button" className="text-sm text-primary/70 transition-colors hover:text-primary">
+                <button
+                  type="button"
+                  onClick={() => setForgotOpen(true)}
+                  className="text-sm font-medium text-primary transition-colors hover:text-primary/80 underline-offset-4 hover:underline"
+                >
                   {t('forgotPassword')}
                 </button>
               </div>
@@ -180,6 +186,49 @@ export default function LoginPage() {
           </p>
         </div>
       </div>
+
+      {/* Forgot-password modal.
+          Until the full reset-via-WhatsApp flow ships (it requires a
+          token table + WhatsApp delivery endpoint), the honest path
+          is: tell the user to message the bot from the WhatsApp
+          number they registered with — the bot recognizes them and
+          will set a new password via the support flow. Janete's
+          complaint (May 21): the button existed but did nothing. */}
+      {forgotOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-black/70"
+            onClick={() => setForgotOpen(false)}
+            aria-hidden
+          />
+          <div className="fixed inset-0 z-50 flex items-end justify-center p-4 md:items-center">
+            <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0e1422] p-6 text-white shadow-2xl">
+              <h2 className="flex items-center gap-2 text-lg font-semibold">
+                <Lock className="h-5 w-5 text-primary" />
+                {t('forgotPassword')}
+              </h2>
+              <p className="mt-3 text-sm text-white/70">
+                {t('forgotInstructions')}
+              </p>
+              <a
+                href="https://wa.me/5567992117522?text=Quero%20redefinir%20minha%20senha"
+                target="_blank"
+                rel="noreferrer"
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary/90"
+              >
+                {t('forgotContactWhatsapp')}
+              </a>
+              <button
+                type="button"
+                onClick={() => setForgotOpen(false)}
+                className="mt-3 w-full rounded-xl border border-white/15 px-4 py-3 text-sm font-medium text-white/70 hover:bg-white/5"
+              >
+                {tCommon('close')}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

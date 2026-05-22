@@ -2,15 +2,23 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { X, FileText, Plus, Trash2 } from "lucide-react";
+import { FileText, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { budgetsService } from "@/services/budgets.service";
-import type { BudgetItem } from "@/lib/types";
+import { ResponsiveSheet } from "@/components/shared/responsive-sheet";
+import type { Budget, BudgetItem } from "@/lib/types";
 
 type Props = {
   onClose: () => void;
   onSuccess: () => void;
+  /**
+   * If provided, the modal opens in edit mode for this budget:
+   * pre-populates all fields and PATCHes instead of POSTing on
+   * submit. Drives item #3 from the Mega Print May-2026 feedback
+   * ("na parte de orçamentos seja possivel fazer alteração").
+   */
+  editBudget?: Budget;
 };
 
 type DraftItem = {
@@ -39,18 +47,42 @@ function formatBRL(n: number): string {
   }).format(n);
 }
 
-export function CreateBudgetModal({ onClose, onSuccess }: Props) {
+export function CreateBudgetModal({ onClose, onSuccess, editBudget }: Props) {
   const t = useTranslations("budgetModal");
   const tCommon = useTranslations("common");
+  const isEdit = !!editBudget;
 
-  const [clientName, setClientName] = useState("");
-  const [clientPhone, setClientPhone] = useState("");
-  const [clientEmail, setClientEmail] = useState("");
-  const [description, setDescription] = useState("");
-  const [items, setItems] = useState<DraftItem[]>([{ ...EMPTY_ITEM }]);
-  const [discount, setDiscount] = useState("");
-  const [validUntil, setValidUntil] = useState(todayPlusDaysISO(7));
-  const [notes, setNotes] = useState("");
+  // Pre-populate from editBudget when present. We seed the state on
+  // first render (useState lazy-init) so the inputs are controlled
+  // from the start and React never warns about uncontrolled→controlled.
+  const [clientName, setClientName] = useState(
+    () => editBudget?.client_name ?? "",
+  );
+  const [clientPhone, setClientPhone] = useState(
+    () => editBudget?.client_phone ?? "",
+  );
+  const [clientEmail, setClientEmail] = useState(
+    () => editBudget?.client_email ?? "",
+  );
+  const [description, setDescription] = useState(
+    () => editBudget?.description ?? "",
+  );
+  const [items, setItems] = useState<DraftItem[]>(() =>
+    editBudget && editBudget.items.length > 0
+      ? editBudget.items.map((it) => ({
+          description: it.description,
+          quantity: String(it.quantity),
+          unit_price: String(it.unit_price),
+        }))
+      : [{ ...EMPTY_ITEM }],
+  );
+  const [discount, setDiscount] = useState(() =>
+    editBudget?.discount_amount ? String(editBudget.discount_amount) : "",
+  );
+  const [validUntil, setValidUntil] = useState(
+    () => editBudget?.valid_until ?? todayPlusDaysISO(7),
+  );
+  const [notes, setNotes] = useState(() => editBudget?.notes ?? "");
   const [submitting, setSubmitting] = useState(false);
 
   // ESC closes
@@ -107,30 +139,43 @@ export function CreateBudgetModal({ onClose, onSuccess }: Props) {
       });
 
       const payload: Record<string, unknown> = {
-        document_type: "budget",
         client_name: clientName.trim(),
         items: payloadItems,
         valid_until: validUntil || undefined,
+        // Always send discount so it can be *cleared* on edit. Backend
+        // treats 0 as "no discount" via the gt-zero check.
+        discount_amount: discountValue > 0 ? discountValue : 0,
       };
-      if (clientPhone.trim()) payload.client_phone = clientPhone.trim();
-      if (clientEmail.trim()) payload.client_email = clientEmail.trim();
-      if (description.trim()) payload.description = description.trim();
-      if (notes.trim()) payload.notes = notes.trim();
-      if (discountValue > 0) payload.discount_amount = discountValue;
+      // Optional fields: send a value to set, empty string to clear.
+      payload.client_phone = clientPhone.trim() || null;
+      payload.client_email = clientEmail.trim() || null;
+      payload.description = description.trim() || null;
+      payload.notes = notes.trim() || null;
 
-      const res = await budgetsService.create(payload as never);
-      const created = res.data;
+      let result: Budget | undefined;
+      if (isEdit && editBudget) {
+        const res = await budgetsService.update(
+          editBudget.id,
+          payload as never,
+        );
+        result = res.data;
+      } else {
+        // Create path needs document_type explicitly; edit can't change it.
+        payload.document_type = "budget";
+        const res = await budgetsService.create(payload as never);
+        result = res.data;
+      }
 
-      // Try to generate the PDF immediately so the user has the link.
-      if (created?.id) {
+      // Try to (re)generate the PDF so the user has a fresh link.
+      if (result?.id) {
         try {
-          await budgetsService.generatePdf(created.id);
+          await budgetsService.generatePdf(result.id);
         } catch {
           // Non-fatal — the budget exists, PDF can be regenerated from /documents
         }
       }
 
-      toast.success(t("createSuccess"));
+      toast.success(isEdit ? t("editSuccess") : t("createSuccess"));
       onSuccess();
       onClose();
     } catch (err) {
@@ -141,37 +186,53 @@ export function CreateBudgetModal({ onClose, onSuccess }: Props) {
   };
 
   return (
-    <>
-      <div
-        className="fixed inset-0 z-40 bg-black/50"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center">
-        <form
-          onSubmit={handleSubmit}
-          className="w-full max-w-2xl rounded-2xl border border-border bg-surface shadow-2xl"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-border px-5 py-4">
-            <div className="flex items-center gap-2">
-              <FileText className="h-5 w-5 text-primary" />
-              <h2 className="text-base font-semibold text-text-primary">
-                {t("title")}
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg p-1 text-text-secondary hover:bg-background"
-              aria-label={tCommon("close")}
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-
-          {/* Body */}
-          <div className="space-y-5 p-5">
+    <ResponsiveSheet
+      open
+      onClose={onClose}
+      dismissable={!submitting}
+      maxWidth="max-w-2xl"
+      icon={<FileText className="h-5 w-5 text-primary" />}
+      title={
+        isEdit
+          ? `${t("editTitle")} ${editBudget?.document_number ?? ""}`.trim()
+          : t("title")
+      }
+      footer={
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="min-h-[44px] rounded-lg border border-border bg-surface px-4 text-sm font-medium text-text-primary hover:bg-background disabled:opacity-50"
+          >
+            {tCommon("cancel")}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              handleSubmit({
+                preventDefault: () => undefined,
+              } as React.FormEvent)
+            }
+            disabled={!isValid || submitting}
+            className={cn(
+              "min-h-[44px] rounded-lg bg-primary px-5 text-sm font-medium text-white transition-colors hover:bg-primary-dark disabled:opacity-50",
+            )}
+          >
+            {submitting
+              ? isEdit
+                ? t("saving")
+                : t("creating")
+              : isEdit
+              ? t("saveChanges")
+              : t("submit")}
+          </button>
+        </div>
+      }
+    >
+      <form onSubmit={handleSubmit}>
+        {/* Body */}
+        <div className="space-y-5 p-5">
             {/* Client section */}
             <fieldset className="space-y-3">
               <legend className="text-sm font-semibold text-text-primary">
@@ -377,28 +438,12 @@ export function CreateBudgetModal({ onClose, onSuccess }: Props) {
             </div>
           </div>
 
-          {/* Footer */}
-          <div className="flex justify-end gap-2 border-t border-border px-5 py-4">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={submitting}
-              className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-text-primary hover:bg-background disabled:opacity-50"
-            >
-              {tCommon("cancel")}
-            </button>
-            <button
-              type="submit"
-              disabled={!isValid || submitting}
-              className={cn(
-                "rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-dark disabled:opacity-50",
-              )}
-            >
-              {submitting ? t("creating") : t("submit")}
-            </button>
-          </div>
-        </form>
-      </div>
-    </>
+        {/* Hidden submit so Enter inside any field still triggers
+            the footer Save button. */}
+        <button type="submit" className="sr-only" tabIndex={-1} aria-hidden>
+          {tCommon("save")}
+        </button>
+      </form>
+    </ResponsiveSheet>
   );
 }

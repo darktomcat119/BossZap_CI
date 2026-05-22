@@ -5,6 +5,9 @@ import { useTranslations } from "next-intl";
 
 import { SummaryCard } from "@/components/shared/summary-card";
 import { FabMenu } from "@/components/shared/fab-menu";
+import { InsightsPanel } from "@/components/dashboard/insights-panel";
+import { PipelineWidget } from "@/components/dashboard/pipeline-widget";
+import { TodayFocus } from "@/components/dashboard/today-focus";
 import { RevenueExpensesChart } from "@/components/charts/revenue-expenses-chart";
 import { FinancialRecordModal } from "@/components/forms/financial-record-modal";
 import { CreateBudgetModal } from "@/components/forms/create-budget-modal";
@@ -34,22 +37,33 @@ import {
 
 // ─── Date helpers ───────────────────────────────────────────────────────────
 
-function daysAgo(n: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
+function iso(d: Date): string {
   return d.toISOString().split("T")[0];
 }
 
 function today(): string {
-  return new Date().toISOString().split("T")[0];
+  return iso(new Date());
 }
 
-// Current period: last 30 days. Previous period: 30 days before that.
-const PERIOD_DAYS = 30;
-const currentStart = () => daysAgo(PERIOD_DAYS);
+// Current period: this calendar month (1st → today). Previous period:
+// the full previous calendar month. We use calendar-month semantics
+// (not rolling 30 days) so the dashboard's Lucro card matches the
+// "Seu lucro este mês" insight from IA do Boss — both surfaces now
+// agree on what "this month" means. (Mega Print feedback, May 2026.)
+const currentStart = () => {
+  const n = new Date();
+  return iso(new Date(n.getFullYear(), n.getMonth(), 1));
+};
 const currentEnd = () => today();
-const prevStart = () => daysAgo(PERIOD_DAYS * 2);
-const prevEnd = () => daysAgo(PERIOD_DAYS + 1);
+const prevStart = () => {
+  const n = new Date();
+  return iso(new Date(n.getFullYear(), n.getMonth() - 1, 1));
+};
+const prevEnd = () => {
+  const n = new Date();
+  // Day-0 of the current month = last day of the previous month.
+  return iso(new Date(n.getFullYear(), n.getMonth(), 0));
+};
 
 // ─── Formatting helpers ─────────────────────────────────────────────────────
 
@@ -270,7 +284,7 @@ export default function DashboardPage() {
 
   return (
     <>
-      <div className="p-4 md:p-6 lg:p-8">
+      <div className="p-3 md:p-6 lg:p-8">
         {/* Page header */}
         <div className="flex items-center justify-between">
           <div>
@@ -308,6 +322,7 @@ export default function DashboardPage() {
               value={formatCurrency(summary.total_income)}
               change={revenueChange}
               changeLabel={t("vsLastMonth")}
+              tone="income"
             />
             <SummaryCard
               icon={TrendingDown}
@@ -315,6 +330,7 @@ export default function DashboardPage() {
               value={formatCurrency(summary.total_expense)}
               change={expenseChange}
               changeLabel={t("vsLastMonth")}
+              tone="expense"
             />
             <SummaryCard
               icon={TrendingUp}
@@ -322,6 +338,7 @@ export default function DashboardPage() {
               value={formatCurrency(summary.net)}
               change={profitChange}
               changeLabel={t("vsLastMonth")}
+              tone="profit"
             />
             <SummaryCard
               icon={ClipboardList}
@@ -329,9 +346,17 @@ export default function DashboardPage() {
               value={formatCurrency(pendingBudgets?.total ?? 0)}
               change={0}
               changeLabel={`${pendingBudgets?.count ?? 0} ${t("openDocuments")}`}
+              tone="neutral"
             />
           </div>
         ) : null}
+
+        {/* IA do Boss · Funil de vendas · Foco de hoje */}
+        <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <InsightsPanel />
+          <PipelineWidget />
+          <TodayFocus />
+        </div>
 
         {/* Quick actions (desktop) */}
         <div className="mt-8 hidden flex-wrap gap-3 md:flex">

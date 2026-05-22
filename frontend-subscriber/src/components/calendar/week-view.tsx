@@ -17,6 +17,12 @@ import {
 const HOUR_START = 6; // 06:00
 const HOUR_END = 22; // 22:00 (last hour shown)
 const HOUR_HEIGHT = 56; // px
+// Janete's May 21 feedback: "the weekly calendar is misconfigured" on
+// mobile — the 720px-wide grid forced the user to horizontal-scroll
+// to see Thu/Fri/Sat/Sun. We tighten the min-width to 480px on mobile
+// (each day ≈ 60px, hour column 44px) so the whole week fits a 360px
+// viewport with only minor scroll. Hour height stays 56px so the
+// vertical layout math (event positioning) is unchanged.
 
 type Props = {
   anchor: Date;
@@ -44,9 +50,12 @@ export function WeekView({
 
   return (
     <div className="overflow-x-auto">
-      <div className="min-w-[720px]">
+      {/* Tighter min-width on mobile so the 7-day grid fits a 360px
+          phone without aggressive horizontal scroll. The hour column
+          also shrinks from 64 → 44px. */}
+      <div className="min-w-[480px] md:min-w-[720px]">
         {/* Header row */}
-        <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b border-border">
+        <div className="grid grid-cols-[44px_repeat(7,1fr)] border-b border-border md:grid-cols-[64px_repeat(7,1fr)]">
           <div />
           {days.map((d) => {
             const iso = dateKeyOf(d);
@@ -89,7 +98,7 @@ export function WeekView({
         />
 
         {/* Hourly grid */}
-        <div className="grid grid-cols-[64px_repeat(7,1fr)]">
+        <div className="grid grid-cols-[44px_repeat(7,1fr)] md:grid-cols-[64px_repeat(7,1fr)]">
           {/* Hour labels column */}
           <div>
             {hours.map((h) => (
@@ -197,7 +206,7 @@ function AllDayRow({
   if (!hasAny) return null;
 
   return (
-    <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b border-border bg-background/40">
+    <div className="grid grid-cols-[44px_repeat(7,1fr)] border-b border-border bg-background/40 md:grid-cols-[64px_repeat(7,1fr)]">
       <div className="px-2 py-1 text-right text-[10px] uppercase text-text-muted">
         {t("allDay")}
       </div>

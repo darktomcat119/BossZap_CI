@@ -57,7 +57,7 @@ function SkeletonBlock({ className }: { className?: string }) {
 
 function ProfileSkeleton() {
   return (
-    <div className="p-4 md:p-6 lg:p-8">
+    <div className="p-3 md:p-6 lg:p-8">
       <SkeletonBlock className="h-8 w-48" />
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -302,7 +302,7 @@ export default function ProfilePage() {
 
   return (
     <>
-      <div className="p-4 md:p-6 lg:p-8">
+      <div className="p-3 md:p-6 lg:p-8">
         <h1 className="text-2xl font-bold text-text-primary md:text-3xl">
           {t('title')}
         </h1>

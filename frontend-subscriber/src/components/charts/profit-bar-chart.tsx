@@ -55,14 +55,14 @@ export function ProfitBarChart({ data }: ProfitBarChartProps) {
   return (
     <ResponsiveContainer width="100%" height={300}>
       <BarChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#DFE6E9" />
+        <CartesianGrid strokeDasharray="3 3" stroke="#E7E5E4" />
         <XAxis
           dataKey="date"
           tick={{ fontSize: 12 }}
-          stroke="#B2BEC3"
+          stroke="#94A3B8"
           tickFormatter={formatDayMonth}
         />
-        <YAxis tick={{ fontSize: 12 }} stroke="#B2BEC3" />
+        <YAxis tick={{ fontSize: 12 }} stroke="#94A3B8" />
         <Tooltip
           contentStyle={{
             borderRadius: "8px",
@@ -70,12 +70,22 @@ export function ProfitBarChart({ data }: ProfitBarChartProps) {
             boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
           }}
           labelFormatter={formatDayMonth}
+          // Localize the series name + format the value as BRL.
+          // Janete asked: "consegue colocar R$ e os valores igual no
+          // exemplo" — applied to both this chart and the donut.
+          formatter={(value: number) => [
+            new Intl.NumberFormat("pt-BR", {
+              style: "currency",
+              currency: "BRL",
+            }).format(Number(value) || 0),
+            t("profitLabel"),
+          ]}
         />
-        <Bar dataKey="profit" radius={[4, 4, 0, 0]}>
+        <Bar dataKey="profit" name={t("profitLabel")} radius={[4, 4, 0, 0]}>
           {data.map((entry, index) => (
             <Cell
               key={`cell-${index}`}
-              fill={entry.profit >= 0 ? "#00D4AA" : "#E17055"}
+              fill={entry.profit >= 0 ? "#0F9B6E" : "#DC2626"}
             />
           ))}
         </Bar>

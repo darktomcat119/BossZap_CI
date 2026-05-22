@@ -243,15 +243,18 @@ export default function CalendarPage() {
         />
       )}
 
-      <div className="p-4 md:p-6 lg:p-8">
-        {/* Title + primary action */}
+      <div className="p-4 md:p-6 lg:px-6 lg:py-4">
+        {/* Title + primary action — tighter on widescreens so the
+            calendar grid sits higher and the eye lands on data faster.
+            Mega Print feedback (May 2026): "calendar/agenda needs to
+            be raised for widescreen". */}
         <div className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold text-text-primary md:text-3xl">
+          <h1 className="text-2xl font-bold text-text-primary md:text-3xl lg:text-2xl">
             {t("title")}
           </h1>
           <button
             onClick={() => openCreate()}
-            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-primary/20 transition-all hover:bg-primary-dark hover:shadow-md"
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white shadow-sm shadow-primary/20 transition-all hover:bg-primary-dark hover:shadow-md"
           >
             <Plus className="h-4 w-4" />
             <span className="hidden sm:inline">{t("addEvent")}</span>
@@ -259,7 +262,7 @@ export default function CalendarPage() {
         </div>
 
         {/* Toolbar: nav + view toggle + filters */}
-        <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-2">
             <button
               onClick={goPrev}
@@ -311,7 +314,7 @@ export default function CalendarPage() {
         </div>
 
         {/* Status filter chips */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-2 flex flex-wrap gap-1.5">
           {STATUS_FILTERS.map((s) => {
             const active = statusFilter === s;
             const palette = s === "all" ? null : STATUS_PALETTE[s];
@@ -357,9 +360,11 @@ export default function CalendarPage() {
           </div>
         )}
 
-        {/* Main content area */}
-        <div className="mt-6 flex flex-col gap-6 lg:flex-row">
-          <div className="flex-1 rounded-xl border border-border bg-surface p-3 shadow-sm md:p-4">
+        {/* Main content area — taller on widescreens so the month
+            view actually fills the viewport instead of stopping at
+            ~half-height. */}
+        <div className="mt-3 flex flex-col gap-6 lg:mt-4 lg:flex-row">
+          <div className="flex-1 rounded-xl border border-border bg-surface p-3 shadow-sm md:p-4 lg:min-h-[calc(100vh-12rem)]">
             {loading ? (
               <div className="flex h-64 items-center justify-center text-text-muted">
                 <Loader2 className="h-5 w-5 animate-spin" />

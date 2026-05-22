@@ -78,36 +78,43 @@ export function RevenueExpensesChart({
       <AreaChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
         <defs>
           <linearGradient id="colorIncome" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor="#00D4AA" stopOpacity={0.3} />
-            <stop offset="95%" stopColor="#00D4AA" stopOpacity={0} />
+            <stop offset="5%" stopColor="#0F9B6E" stopOpacity={0.3} />
+            <stop offset="95%" stopColor="#0F9B6E" stopOpacity={0} />
           </linearGradient>
           <linearGradient id="colorExpense" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor="#E17055" stopOpacity={0.3} />
-            <stop offset="95%" stopColor="#E17055" stopOpacity={0} />
+            <stop offset="5%" stopColor="#DC2626" stopOpacity={0.3} />
+            <stop offset="95%" stopColor="#DC2626" stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid strokeDasharray="3 3" stroke="#DFE6E9" />
+        <CartesianGrid strokeDasharray="3 3" stroke="#E7E5E4" />
         <XAxis
           dataKey="month"
           tick={{ fontSize: 12 }}
-          stroke="#B2BEC3"
+          stroke="#94A3B8"
           tickFormatter={formatMonth}
         />
-        <YAxis tick={{ fontSize: 12 }} stroke="#B2BEC3" />
+        <YAxis tick={{ fontSize: 12 }} stroke="#94A3B8" />
         <Tooltip
           contentStyle={{
             borderRadius: "8px",
-            border: "1px solid #DFE6E9",
+            border: "1px solid #E7E5E4",
             boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
           }}
           labelFormatter={formatMonth}
+          formatter={(value: number, name: string) => [
+            new Intl.NumberFormat("pt-BR", {
+              style: "currency",
+              currency: "BRL",
+            }).format(Number(value) || 0),
+            name,
+          ]}
         />
         <Legend />
         <Area
           type="monotone"
           dataKey="income"
           name={incomeLabel}
-          stroke="#00D4AA"
+          stroke="#0F9B6E"
           fillOpacity={1}
           fill="url(#colorIncome)"
           strokeWidth={2}
@@ -116,7 +123,7 @@ export function RevenueExpensesChart({
           type="monotone"
           dataKey="expense"
           name={expenseLabel}
-          stroke="#E17055"
+          stroke="#DC2626"
           fillOpacity={1}
           fill="url(#colorExpense)"
           strokeWidth={2}

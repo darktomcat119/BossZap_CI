@@ -18,11 +18,37 @@ type DataPoint = {
 
 type CategoryDonutChartProps = {
   data: DataPoint[];
+  /**
+   * "categorical" (default) reads as distinct slices — right when the
+   * chart's job is to *distinguish* categories ("Despesas por
+   * categoria"). "mono" is the disciplined emerald ramp from Stage-1,
+   * kept available for charts where restraint matters more than
+   * separation.
+   */
+  variant?: "categorical" | "mono";
 };
 
-const COLORS = ["#00D4AA", "#6C5CE7", "#0984E3", "#FDCB6E", "#E17055"];
+// Curated 8-step palette that reads as "colorful but not neon" — same
+// hue rhythm Notion/Linear use for distinct-but-quiet category tags.
+// Recharts cycles when there are more categories than colors.
+const CATEGORICAL_COLORS = [
+  "#0F9B6E", // emerald (primary)
+  "#F59E0B", // amber
+  "#E11D48", // rose
+  "#0EA5E9", // sky
+  "#7C3AED", // violet
+  "#14B8A6", // teal
+  "#D946EF", // fuchsia
+  "#64748B", // slate
+];
 
-export function CategoryDonutChart({ data }: CategoryDonutChartProps) {
+const MONO_COLORS = ["#0B7C58", "#0F9B6E", "#22B57F", "#5BCB9C", "#A2DEC2", "#F59E0B"];
+
+export function CategoryDonutChart({
+  data,
+  variant = "categorical",
+}: CategoryDonutChartProps) {
+  const COLORS = variant === "mono" ? MONO_COLORS : CATEGORICAL_COLORS;
   const t = useTranslations("charts");
   const hasData = data.length > 0 && data.some((d) => d.value > 0);
 
@@ -64,6 +90,16 @@ export function CategoryDonutChart({ data }: CategoryDonutChartProps) {
             border: "1px solid #DFE6E9",
             boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
           }}
+          // Format the slice value as BRL so the tooltip reads
+          // "Funcionários: R$ 740,00" instead of "Funcionários : 740".
+          // (Janete's audit, May 18.)
+          formatter={(value: number, name: string) => [
+            new Intl.NumberFormat("pt-BR", {
+              style: "currency",
+              currency: "BRL",
+            }).format(Number(value) || 0),
+            name,
+          ]}
         />
         <Legend
           verticalAlign="bottom"

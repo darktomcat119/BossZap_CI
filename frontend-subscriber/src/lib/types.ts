@@ -168,6 +168,32 @@ export interface CalendarDay {
 
 export type BudgetStatus = 'draft' | 'sent' | 'accepted' | 'rejected';
 
+export interface PipelineStage {
+  count: number;
+  total: number;
+}
+
+export interface PipelineData {
+  stages: Record<BudgetStatus, PipelineStage>;
+  metrics: {
+    total_count: number;
+    pipeline_value: number;
+    won_value: number;
+    win_rate: number;
+    avg_ticket: number;
+  };
+}
+
+export type ServiceStatus =
+  | 'pending'
+  | 'in_progress'
+  | 'completed'
+  | 'cancelled';
+
+export interface ServiceBoard {
+  stages: Record<ServiceStatus, PipelineStage>;
+}
+
 export interface BudgetItem {
   description: string;
   quantity: number;
@@ -180,14 +206,24 @@ export interface Budget {
   subscriber_id: string;
   document_type: string;
   document_number: string | null;
+  client_id?: string | null;
   client_name: string | null;
   client_phone: string | null;
   client_email: string | null;
   description: string | null;
   items: BudgetItem[];
+  subtotal_amount?: number | null;
+  discount_amount?: number | null;
   total_amount: number;
   status: BudgetStatus;
+  service_status: ServiceStatus | null;
+  scheduled_start: string | null;
+  scheduled_end: string | null;
   pdf_url: string | null;
+  share_token?: string | null;
+  converted_from_budget_id?: string | null;
+  converted_to_budget_id?: string | null;
+  revision_count?: number;
   valid_until: string | null;
   notes: string | null;
   created_at: string;
@@ -196,6 +232,7 @@ export interface Budget {
 
 export interface BudgetCreate {
   document_type?: string;
+  client_id?: string;
   client_name?: string;
   client_phone?: string;
   client_email?: string;
@@ -203,13 +240,93 @@ export interface BudgetCreate {
   items: BudgetItem[];
   valid_until?: string;
   notes?: string;
+  scheduled_start?: string;
+  scheduled_end?: string;
+  discount_amount?: number;
+  discount_percentage?: number;
+}
+
+/** One entry in the budget / OS audit trail. */
+export interface DocumentStatusLog {
+  id: string;
+  subscriber_id: string;
+  budget_id: string;
+  action:
+    | 'edit'
+    | 'status_change'
+    | 'service_status_change'
+    | 'convert_to_os'
+    | 'revert_to_budget';
+  from_type: string | null;
+  to_type: string | null;
+  from_status: string | null;
+  to_status: string | null;
+  from_service_status: string | null;
+  to_service_status: string | null;
+  reason: string | null;
+  created_at: string;
 }
 
 export interface BudgetsParams {
   status?: BudgetStatus;
+  documentType?: 'budget' | 'service_order';
   search?: string;
   page?: number;
   limit?: number;
+}
+
+// ─── Clientes (CRM) ──────────────────────────────────────────────────────────
+
+export interface Client {
+  id: string;
+  subscriber_id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  document: string | null;
+  address: string | null;
+  notes: string | null;
+  /**
+   * Signed S3 URL for the client's photo, set via the WhatsApp bot
+   * ("foto da Maria" + attached image). Null when no photo has been
+   * uploaded — the UI falls back to a colored letter avatar.
+   */
+  avatar_url: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateClientPayload {
+  name: string;
+  phone?: string;
+  email?: string;
+  document?: string;
+  address?: string;
+  notes?: string;
+}
+
+export interface UpdateClientPayload {
+  name?: string;
+  phone?: string;
+  email?: string;
+  document?: string;
+  address?: string;
+  notes?: string;
+  is_active?: boolean;
+}
+
+export interface ClientSummary {
+  client: Client;
+  budgets_total: number;
+  budgets_count: number;
+  pending_total: number;
+  pending_count: number;
+}
+
+export interface ClientsParams {
+  search?: string;
+  includeInactive?: boolean;
 }
 
 // ─── Products / Catálogo ─────────────────────────────────────────────────────

@@ -1,22 +1,29 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 import {
   Download,
   FileText,
   AlertCircle,
   Trash2,
+  Share2,
   X,
   Plus,
   ChevronLeft,
   ChevronRight,
+  Pencil,
+  ArrowRightLeft,
+  History,
+  Wrench,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { budgetsService } from "@/services/budgets.service";
 import { CreateBudgetModal } from "@/components/forms/create-budget-modal";
-import type { Budget, BudgetStatus } from "@/lib/types";
+import { BudgetHistoryModal } from "@/components/forms/budget-history-modal";
+import type { Budget, BudgetStatus, DocumentStatusLog } from "@/lib/types";
 
 // ── Constants ───────────────────────────────────────────────
 
@@ -112,10 +119,12 @@ function handleDownload(pdfUrl: string | null): void {
 export default function DocumentsPage() {
   const t = useTranslations("documents");
   const tCommon = useTranslations("common");
+  const locale = useLocale();
 
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<string | null>(null);
 
   const [typeFilter, setTypeFilter] = useState<DocTypeFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -125,6 +134,11 @@ export default function DocumentsPage() {
   const [docToDelete, setDocToDelete] = useState<Budget | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editDoc, setEditDoc] = useState<Budget | null>(null);
+  const [historyDoc, setHistoryDoc] = useState<Budget | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [revertDoc, setRevertDoc] = useState<Budget | null>(null);
+  const [revertReason, setRevertReason] = useState("");
 
   const fetchDocuments = useCallback(async () => {
     setLoading(true);
@@ -160,6 +174,59 @@ export default function DocumentsPage() {
     setPage(1);
   }, [typeFilter, statusFilter]);
 
+  const handleRegeneratePdf = useCallback(
+    async (doc: Budget) => {
+      setBusyId(doc.id);
+      try {
+        const res = await budgetsService.generatePdf(doc.id);
+        if (res.success && res.data) {
+          const updated = res.data;
+          setBudgets((prev) =>
+            prev.map((b) => (b.id === updated.id ? updated : b)),
+          );
+          toast.success(t("pdfRegenerated"));
+          // Open the fresh PDF immediately so the user can verify.
+          if (updated.pdf_url) {
+            window.open(updated.pdf_url, "_blank", "noopener");
+          }
+        } else {
+          toast.error(res.error?.message ?? t("pdfRegenerateError"));
+        }
+      } catch {
+        toast.error(t("pdfRegenerateError"));
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [t],
+  );
+
+  const handleShare = useCallback(
+    async (doc: Budget) => {
+      setSharing(doc.id);
+      try {
+        const res = await budgetsService.share(doc.id);
+        if (res.success && res.data?.share_token) {
+          const url = `${window.location.origin}/${locale}/p/budget/${res.data.share_token}`;
+          try {
+            await navigator.clipboard.writeText(url);
+            toast.success(t("shareCopied"));
+          } catch {
+            // Clipboard blocked — show the URL so the user can copy it.
+            toast.success(url);
+          }
+        } else {
+          toast.error(res.error?.message ?? t("shareError"));
+        }
+      } catch {
+        toast.error(t("shareError"));
+      } finally {
+        setSharing(null);
+      }
+    },
+    [locale, t],
+  );
+
   const confirmDelete = useCallback(async () => {
     if (!docToDelete) return;
     setDeleting(true);
@@ -179,6 +246,87 @@ export default function DocumentsPage() {
     }
   }, [docToDelete, t]);
 
+  const handleStatusChange = useCallback(
+    async (doc: Budget, next: BudgetStatus) => {
+      if (doc.status === next) return;
+      setBusyId(doc.id);
+      try {
+        const res = await budgetsService.updateStatus(doc.id, next);
+        if (res.success && res.data) {
+          const updated = res.data;
+          setBudgets((prev) =>
+            prev.map((b) => (b.id === updated.id ? updated : b)),
+          );
+          toast.success(t("statusUpdated"));
+        } else {
+          toast.error(res.error?.message ?? t("statusUpdateError"));
+        }
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : t("statusUpdateError"),
+        );
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [t],
+  );
+
+  const handleConvertToOS = useCallback(
+    async (doc: Budget) => {
+      setBusyId(doc.id);
+      try {
+        const res = await budgetsService.convertToOS(doc.id);
+        if (res.success && res.data) {
+          const updated = res.data;
+          setBudgets((prev) =>
+            prev.map((b) => (b.id === updated.id ? updated : b)),
+          );
+          toast.success(
+            t("convertedToOs", {
+              num: updated.document_number ?? "",
+            }),
+          );
+        } else {
+          toast.error(res.error?.message ?? t("convertError"));
+        }
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t("convertError"));
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [t],
+  );
+
+  const handleRevert = useCallback(
+    async (doc: Budget, reason: string, force = false) => {
+      setBusyId(doc.id);
+      try {
+        const res = await budgetsService.revertToBudget(doc.id, {
+          reason: reason || undefined,
+          force,
+        });
+        if (res.success && res.data) {
+          const updated = res.data;
+          setBudgets((prev) =>
+            prev.map((b) => (b.id === updated.id ? updated : b)),
+          );
+          toast.success(t("revertSuccess"));
+          setRevertDoc(null);
+          setRevertReason("");
+        } else {
+          toast.error(res.error?.message ?? t("revertError"));
+        }
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t("revertError"));
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [t],
+  );
+
   const filtered = useMemo(() => {
     return budgets.filter((doc) => {
       if (typeFilter !== "all" && doc.document_type !== typeFilter) return false;
@@ -191,7 +339,7 @@ export default function DocumentsPage() {
 
   return (
     <>
-      <div className="p-4 md:p-6 lg:p-8">
+      <div className="p-3 md:p-6 lg:p-8">
         <h1 className="text-2xl font-bold text-text-primary md:text-3xl">
           {t("title")}
         </h1>
@@ -309,24 +457,90 @@ export default function DocumentsPage() {
                     <td className="px-3 py-3 text-text-primary">
                       {doc.client_name ?? "—"}
                     </td>
-                    <td className="px-3 py-3 text-right font-semibold text-text-primary">
+                    <td className="px-3 py-3 text-right font-semibold tabular-nums text-text-primary">
                       {formatCurrency(doc.total_amount)}
                     </td>
                     <td className="px-3 py-3">
-                      <span
-                        className={cn(
-                          "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium",
-                          STATUS_BADGE[doc.status]
-                        )}
-                      >
-                        {t(doc.status)}
-                      </span>
+                      {/* Inline status dropdown so the subscriber can move
+                          a budget through the pipeline without leaving the
+                          documents list. Budgets only — OS uses the Ordens
+                          page's service_status board. */}
+                      {doc.document_type === "budget" ? (
+                        <select
+                          value={doc.status}
+                          onChange={(e) =>
+                            handleStatusChange(doc, e.target.value as BudgetStatus)
+                          }
+                          disabled={busyId === doc.id}
+                          className={cn(
+                            "appearance-none rounded-full border-0 px-2.5 py-0.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50",
+                            STATUS_BADGE[doc.status],
+                          )}
+                          title={t("changeStatus")}
+                        >
+                          <option value="draft">{t("draft")}</option>
+                          <option value="sent">{t("sent")}</option>
+                          <option value="accepted">{t("accepted")}</option>
+                          <option value="rejected">{t("rejected")}</option>
+                        </select>
+                      ) : (
+                        <span
+                          className={cn(
+                            "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium",
+                            STATUS_BADGE[doc.status],
+                          )}
+                        >
+                          {t(doc.status)}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-3 text-text-secondary">
                       {formatDate(doc.created_at)}
                     </td>
                     <td className="px-3 py-3">
                       <div className="flex items-center gap-1">
+                        {/* Edit — only meaningful for budgets in draft/sent */}
+                        {doc.document_type === "budget" &&
+                          (doc.status === "draft" || doc.status === "sent") && (
+                            <button
+                              onClick={() => setEditDoc(doc)}
+                              className="rounded-lg p-1.5 text-text-secondary transition-colors hover:bg-background hover:text-primary"
+                              title={t("edit")}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                          )}
+                        {/* Convert to OS — only for accepted budgets */}
+                        {doc.document_type === "budget" &&
+                          doc.status === "accepted" && (
+                            <button
+                              onClick={() => handleConvertToOS(doc)}
+                              disabled={busyId === doc.id}
+                              className="rounded-lg p-1.5 text-text-secondary transition-colors hover:bg-background hover:text-secondary disabled:opacity-50"
+                              title={t("convertToOs")}
+                            >
+                              <Wrench className="h-4 w-4" />
+                            </button>
+                          )}
+                        {/* Estornar — for service orders */}
+                        {doc.document_type === "service_order" && (
+                          <button
+                            onClick={() => setRevertDoc(doc)}
+                            disabled={busyId === doc.id}
+                            className="rounded-lg p-1.5 text-text-secondary transition-colors hover:bg-background hover:text-warning disabled:opacity-50"
+                            title={t("revertToBudget")}
+                          >
+                            <ArrowRightLeft className="h-4 w-4" />
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleShare(doc)}
+                          disabled={sharing === doc.id}
+                          className="rounded-lg p-1.5 text-text-secondary transition-colors hover:bg-background hover:text-primary disabled:opacity-50"
+                          title={t("shareLink")}
+                        >
+                          <Share2 className="h-4 w-4" />
+                        </button>
                         <button
                           onClick={() => handleDownload(doc.pdf_url)}
                           disabled={!doc.pdf_url}
@@ -339,6 +553,21 @@ export default function DocumentsPage() {
                           title={t("downloadPdf")}
                         >
                           <Download className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => handleRegeneratePdf(doc)}
+                          disabled={busyId === doc.id}
+                          className="rounded-lg p-1.5 text-text-secondary transition-colors hover:bg-background hover:text-primary disabled:opacity-50"
+                          title={t("regeneratePdf")}
+                        >
+                          <RefreshCw className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => setHistoryDoc(doc)}
+                          className="rounded-lg p-1.5 text-text-secondary transition-colors hover:bg-background hover:text-primary"
+                          title={t("history")}
+                        >
+                          <History className="h-4 w-4" />
                         </button>
                         <button
                           onClick={() => setDocToDelete(doc)}
@@ -393,14 +622,73 @@ export default function DocumentsPage() {
                   </span>
                 </div>
                 <div className="mt-3 flex items-center justify-between">
-                  <span className="text-base font-bold text-text-primary">
+                  <span className="text-base font-bold tabular-nums text-text-primary">
                     {formatCurrency(doc.total_amount)}
                   </span>
                   <span className="text-xs text-text-muted">
                     {formatDate(doc.created_at)}
                   </span>
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3">
+                {doc.document_type === "budget" && (
+                  <div className="mt-3 grid grid-cols-4 gap-1.5 text-[10px] font-medium">
+                    {(["draft", "sent", "accepted", "rejected"] as BudgetStatus[]).map(
+                      (s) => (
+                        <button
+                          key={s}
+                          onClick={() => handleStatusChange(doc, s)}
+                          disabled={busyId === doc.id || doc.status === s}
+                          className={cn(
+                            "rounded-md py-1 transition-colors",
+                            doc.status === s
+                              ? STATUS_BADGE[s]
+                              : "border border-border text-text-secondary hover:bg-background",
+                          )}
+                        >
+                          {t(s)}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                )}
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 sm:grid-cols-3">
+                  {doc.document_type === "budget" &&
+                    (doc.status === "draft" || doc.status === "sent") && (
+                      <button
+                        onClick={() => setEditDoc(doc)}
+                        className="flex items-center justify-center gap-1.5 rounded-lg border border-border py-2 text-xs font-medium text-text-secondary transition-colors hover:bg-background"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        {t("edit")}
+                      </button>
+                    )}
+                  {doc.document_type === "budget" && doc.status === "accepted" && (
+                    <button
+                      onClick={() => handleConvertToOS(doc)}
+                      disabled={busyId === doc.id}
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-border py-2 text-xs font-medium text-secondary transition-colors hover:bg-background disabled:opacity-50"
+                    >
+                      <Wrench className="h-3.5 w-3.5" />
+                      {t("convertToOs")}
+                    </button>
+                  )}
+                  {doc.document_type === "service_order" && (
+                    <button
+                      onClick={() => setRevertDoc(doc)}
+                      disabled={busyId === doc.id}
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-border py-2 text-xs font-medium text-warning transition-colors hover:bg-background disabled:opacity-50"
+                    >
+                      <ArrowRightLeft className="h-3.5 w-3.5" />
+                      {t("revertToBudget")}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => handleShare(doc)}
+                    disabled={sharing === doc.id}
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-border py-2 text-xs font-medium text-text-secondary transition-colors hover:bg-background disabled:opacity-50"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    {t("shareLink")}
+                  </button>
                   <button
                     onClick={() => handleDownload(doc.pdf_url)}
                     disabled={!doc.pdf_url}
@@ -412,7 +700,14 @@ export default function DocumentsPage() {
                     )}
                   >
                     <Download className="h-3.5 w-3.5" />
-                    {t("downloadPdf")}
+                    PDF
+                  </button>
+                  <button
+                    onClick={() => setHistoryDoc(doc)}
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-border py-2 text-xs font-medium text-text-secondary transition-colors hover:bg-background"
+                  >
+                    <History className="h-3.5 w-3.5" />
+                    {t("history")}
                   </button>
                   <button
                     onClick={() => setDocToDelete(doc)}
@@ -468,6 +763,101 @@ export default function DocumentsPage() {
             fetchDocuments();
           }}
         />
+      )}
+
+      {/* Edit-budget modal (re-uses CreateBudgetModal in editBudget mode) */}
+      {editDoc && (
+        <CreateBudgetModal
+          editBudget={editDoc}
+          onClose={() => setEditDoc(null)}
+          onSuccess={() => {
+            setEditDoc(null);
+            fetchDocuments();
+          }}
+        />
+      )}
+
+      {/* History modal */}
+      {historyDoc && (
+        <BudgetHistoryModal
+          budget={historyDoc}
+          onClose={() => setHistoryDoc(null)}
+        />
+      )}
+
+      {/* Revert (estornar) confirm modal */}
+      {revertDoc && (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-black/40"
+            onClick={() => busyId !== revertDoc.id && setRevertDoc(null)}
+          />
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-warning/10">
+                  <ArrowRightLeft className="h-5 w-5 text-warning" />
+                </div>
+                <div className="flex-1">
+                  <h3 className="text-base font-semibold text-text-primary">
+                    {t("revertTitle")}
+                  </h3>
+                  <p className="mt-1 text-sm text-text-secondary">
+                    {t("revertMessage", {
+                      num: revertDoc.document_number ?? "",
+                    })}
+                  </p>
+                  {revertDoc.service_status === "completed" && (
+                    <p className="mt-2 text-xs font-medium text-warning">
+                      {t("revertCompletedWarning")}
+                    </p>
+                  )}
+                  <label className="mt-4 block text-xs font-medium text-text-secondary">
+                    {t("revertReason")}
+                  </label>
+                  <textarea
+                    value={revertReason}
+                    onChange={(e) => setRevertReason(e.target.value)}
+                    rows={2}
+                    placeholder={t("revertReasonPlaceholder")}
+                    className="mt-1 w-full resize-none rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+              </div>
+              <div className="mt-6 flex justify-end gap-2">
+                <button
+                  onClick={() => {
+                    setRevertDoc(null);
+                    setRevertReason("");
+                  }}
+                  disabled={busyId === revertDoc.id}
+                  className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-background disabled:opacity-50"
+                >
+                  {tCommon("cancel")}
+                </button>
+                <button
+                  onClick={() =>
+                    handleRevert(
+                      revertDoc,
+                      revertReason,
+                      revertDoc.service_status === "completed",
+                    )
+                  }
+                  disabled={
+                    busyId === revertDoc.id ||
+                    (revertDoc.service_status === "completed" &&
+                      !revertReason.trim())
+                  }
+                  className="rounded-lg bg-warning px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-warning/90 disabled:opacity-50"
+                >
+                  {busyId === revertDoc.id
+                    ? tCommon("loading")
+                    : t("revertConfirm")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
       )}
 
       {/* Delete confirmation modal */}

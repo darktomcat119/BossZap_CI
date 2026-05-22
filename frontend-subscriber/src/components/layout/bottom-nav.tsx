@@ -39,7 +39,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-border/60 bg-surface/95 backdrop-blur-md md:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <ul className="grid grid-cols-5">
@@ -51,18 +51,26 @@ export function BottomNav() {
               <Link
                 href={item.href}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors",
-                  active
-                    ? "text-primary"
-                    : "text-text-muted hover:text-text-secondary",
+                  "flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition-colors active:bg-background",
+                  active ? "text-primary" : "text-text-muted",
                 )}
               >
-                <Icon
+                {/* Active item gets a colored pill behind the icon —
+                    classic iOS/Material 3 tab treatment. Inactive
+                    items stay quiet so the active one pops. */}
+                <span
                   className={cn(
-                    "h-5 w-5 transition-transform",
-                    active && "scale-110",
+                    "flex h-9 w-12 items-center justify-center rounded-full transition-all duration-200",
+                    active && "bg-primary/[0.10]",
                   )}
-                />
+                >
+                  <Icon
+                    className={cn(
+                      "h-6 w-6 transition-transform",
+                      active && "scale-105",
+                    )}
+                  />
+                </span>
                 <span className="truncate">{t(item.labelKey)}</span>
               </Link>
             </li>
