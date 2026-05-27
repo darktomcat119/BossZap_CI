@@ -114,4 +114,15 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   emitSubscriptionUpdated(subscriberId: string, subscription: unknown): void {
     this.emitToSubscriber(subscriberId, 'subscription:updated', subscription);
   }
+
+  /**
+   * Fired after a client row is modified server-side (avatar upload,
+   * profile edit, etc.) so any open Clientes page receives the fresh
+   * row and patches it in without a manual refresh. Used by both the
+   * WhatsApp-driven CLIENT_PHOTO_SET path and the CRM "upload photo"
+   * button.
+   */
+  emitClientUpdated(subscriberId: string, client: unknown): void {
+    this.emitToSubscriber(subscriberId, 'client:updated', client);
+  }
 }

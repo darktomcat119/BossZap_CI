@@ -15,18 +15,18 @@ const PAGE_SIZE = 8;
 const extract = (res: any): PaginatedResponse<Subscriber> => res?.data !== undefined ? res : { data: Array.isArray(res) ? res : [], total: 0, page: 1, limit: PAGE_SIZE, totalPages: 1 };
 
 const statusColors: Record<string, string> = {
-  active: 'bg-green-100 text-green-700',
-  inactive: 'bg-gray-100 text-gray-600',
-  suspended: 'bg-red-100 text-red-700',
-  onboarding: 'bg-blue-100 text-blue-700',
-  cancelled: 'bg-gray-100 text-gray-600',
+  active: 'bg-success/10 text-success',
+  inactive: 'bg-surface-elev text-text-muted',
+  suspended: 'bg-danger/10 text-danger',
+  onboarding: 'bg-info/10 text-info',
+  cancelled: 'bg-surface-elev text-text-muted',
 };
 
 function TableSkeleton({ rows = 5 }: { rows?: number }) {
   return (
     <div className="space-y-2 animate-pulse p-md">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="h-10 bg-gray-100 rounded" />
+        <div key={i} className="h-10 bg-surface-elev rounded" />
       ))}
     </div>
   );
@@ -41,7 +41,7 @@ function ConfirmDialog({ title, message, onConfirm, onCancel, loading }: {
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-md">
       <div className="bg-surface rounded-card border border-border shadow-xl p-lg max-w-sm w-full space-y-md">
         <div className="flex items-center gap-sm">
-          <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />
+          <AlertTriangle className="w-5 h-5 text-warning shrink-0" />
           <h3 className="text-h4 font-semibold text-text-primary">{title}</h3>
         </div>
         <p className="text-body text-text-secondary">{message}</p>
@@ -75,7 +75,7 @@ function TempPasswordModal({ password, onClose }: { password: string; onClose: (
           <div className="flex items-center gap-sm bg-background border border-border rounded-button px-md py-sm">
             <code className="flex-1 font-mono text-body text-text-primary tracking-wider">{password}</code>
             <button onClick={copy} className="shrink-0 p-1 rounded hover:bg-border transition-colors" title={t('copyTooltip')}>
-              {copied ? <Check className="w-4 h-4 text-green-600" /> : <Copy className="w-4 h-4 text-text-secondary" />}
+              {copied ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4 text-text-secondary" />}
             </button>
           </div>
           <div className="flex justify-end">
@@ -231,7 +231,7 @@ export default function SubscribersPage() {
   if (error) {
     return (
       <div className="p-md lg:p-lg flex flex-col items-center justify-center gap-md min-h-[50vh]">
-        <p className="text-body text-red-600">{error}</p>
+        <p className="text-body text-danger">{error}</p>
         <button
           onClick={fetchData}
           className="flex items-center gap-xs px-4 py-2 rounded-button bg-primary text-white text-body font-medium hover:bg-primary/90 transition-colors"
@@ -307,7 +307,7 @@ export default function SubscribersPage() {
                         <td className="px-md py-sm font-medium text-text-primary">{displayName(sub)}</td>
                         <td className="px-md py-sm text-text-secondary">{sub.phone}</td>
                         <td className="px-md py-sm">
-                          <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', statusColors[sub.status] ?? 'bg-gray-100 text-gray-600')}>
+                          <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', statusColors[sub.status] ?? 'bg-surface-elev text-text-muted')}>
                             {tc(sub.status) ?? sub.status}
                           </span>
                         </td>
@@ -330,7 +330,7 @@ export default function SubscribersPage() {
                 >
                   <div className="flex items-center justify-between">
                     <p className="font-medium text-text-primary">{displayName(sub)}</p>
-                    <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', statusColors[sub.status] ?? 'bg-gray-100 text-gray-600')}>
+                    <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', statusColors[sub.status] ?? 'bg-surface-elev text-text-muted')}>
                       {tc(sub.status) ?? sub.status}
                     </span>
                   </div>
@@ -450,7 +450,7 @@ export default function SubscribersPage() {
                     <span
                       className={cn(
                         'inline-block px-2 py-0.5 rounded-full text-caption font-medium',
-                        statusColors[selected.status] ?? 'bg-gray-100 text-gray-600',
+                        statusColors[selected.status] ?? 'bg-surface-elev text-text-muted',
                       )}
                     >
                       {tc(selected.status) ?? selected.status}
@@ -484,7 +484,7 @@ export default function SubscribersPage() {
                       <button
                         disabled={actionLoading}
                         onClick={() => requestAction(selected.id, 'activate')}
-                        className="flex-1 py-2 rounded-button bg-green-600 text-white text-body font-medium hover:bg-green-700 transition-colors disabled:opacity-50"
+                        className="flex-1 py-2 rounded-button bg-success text-white text-body font-medium hover:bg-success transition-colors disabled:opacity-50"
                       >
                         {tc('activate')}
                       </button>
@@ -493,7 +493,7 @@ export default function SubscribersPage() {
                       <button
                         disabled={actionLoading}
                         onClick={() => requestAction(selected.id, 'suspend')}
-                        className="flex-1 py-2 rounded-button bg-amber-500 text-white text-body font-medium hover:bg-amber-600 transition-colors disabled:opacity-50"
+                        className="flex-1 py-2 rounded-button bg-warning text-white text-body font-medium hover:bg-warning transition-colors disabled:opacity-50"
                       >
                         {t('suspend')}
                       </button>
@@ -503,7 +503,7 @@ export default function SubscribersPage() {
                         <button
                           disabled={actionLoading}
                           onClick={() => requestAction(selected.id, 'deactivate')}
-                          className="flex-1 py-2 rounded-button bg-red-600 text-white text-body font-medium hover:bg-red-700 transition-colors disabled:opacity-50"
+                          className="flex-1 py-2 rounded-button bg-danger text-white text-body font-medium hover:bg-danger transition-colors disabled:opacity-50"
                         >
                           {t('cancel')}
                         </button>

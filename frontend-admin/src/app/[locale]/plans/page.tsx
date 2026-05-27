@@ -24,11 +24,11 @@ const emptyForm: PlanFormData = {
 function PlanSkeleton() {
   return (
     <div className="bg-surface rounded-card border border-border p-md space-y-md animate-pulse">
-      <div className="h-5 w-20 bg-gray-200 rounded" />
-      <div className="h-8 w-24 bg-gray-200 rounded" />
+      <div className="h-5 w-20 bg-border rounded" />
+      <div className="h-8 w-24 bg-border rounded" />
       <div className="space-y-2">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-4 bg-gray-100 rounded" />
+          <div key={i} className="h-4 bg-surface-elev rounded" />
         ))}
       </div>
     </div>
@@ -130,7 +130,7 @@ export default function PlansPage() {
   if (error && !loading && plans.length === 0) {
     return (
       <div className="p-md lg:p-lg flex flex-col items-center justify-center gap-md min-h-[50vh]">
-        <p className="text-body text-red-600">{error}</p>
+        <p className="text-body text-danger">{error}</p>
         <button
           onClick={fetchData}
           className="flex items-center gap-xs px-4 py-2 rounded-button bg-primary text-white text-body font-medium hover:bg-primary/90 transition-colors"
@@ -157,7 +157,7 @@ export default function PlansPage() {
         </div>
 
         {error && plans.length > 0 && (
-          <div className="p-sm rounded-button bg-red-50 text-red-600 text-body">{error}</div>
+          <div className="p-sm rounded-button bg-danger/5 text-danger text-body">{error}</div>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-md">
@@ -183,7 +183,7 @@ export default function PlansPage() {
                           {plan.stripe_price_id}
                         </p>
                       ) : (
-                        <p className="text-caption text-amber-600 mt-xs">
+                        <p className="text-caption text-warning mt-xs">
                           No Stripe price ID
                         </p>
                       )}
@@ -191,7 +191,7 @@ export default function PlansPage() {
                     <span
                       className={cn(
                         'px-2 py-0.5 rounded-full text-caption font-medium',
-                        plan.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
+                        plan.is_active ? 'bg-success/10 text-success' : 'bg-surface-elev text-text-muted'
                       )}
                     >
                       {plan.is_active ? tc('active') : tc('inactive')}
@@ -241,7 +241,7 @@ export default function PlansPage() {
                     {plan.is_active && (
                       <button
                         onClick={() => handleDeactivate(plan.id)}
-                        className="flex-1 py-1.5 rounded-button text-body font-medium bg-red-50 text-red-600 hover:bg-red-100 transition-colors"
+                        className="flex-1 py-1.5 rounded-button text-body font-medium bg-danger/5 text-danger hover:bg-danger/10 transition-colors"
                       >
                         {t('deactivatePlan')}
                       </button>

@@ -13,6 +13,7 @@ import { CreateBudgetDto, BudgetItemDto } from './dto/create-budget.dto';
 import { UpdateBudgetDto } from './dto/update-budget.dto';
 import { PdfGeneratorService } from './pdf-generator.service';
 import { signS3GetUrl } from '../../common/s3.util';
+import { EventsGateway } from '../websocket/events.gateway';
 
 export interface BudgetFilters {
   documentType?: string;
@@ -43,6 +44,7 @@ export class BudgetService {
     @InjectRepository(DocumentStatusLog)
     private readonly statusLogRepo: Repository<DocumentStatusLog>,
     private readonly pdfGeneratorService: PdfGeneratorService,
+    private readonly events: EventsGateway,
   ) {}
 
   async create(subscriberId: string, data: CreateBudgetDto): Promise<Budget> {
@@ -127,6 +129,13 @@ export class BudgetService {
       `Budget ${documentNumber} created for subscriber ${subscriberId} ` +
         `subtotal=${subtotal} discount=${discount ?? 0} total=${totalAmount}`,
     );
+    // Live update for any open Documents page / dashboard / notifications
+    // bell. Best-effort: websocket failure must not break the create.
+    try {
+      this.events.emitBudgetCreated(subscriberId, saved);
+    } catch {
+      /* websocket optional */
+    }
     return saved;
   }
 

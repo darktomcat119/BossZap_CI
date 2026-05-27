@@ -12,25 +12,25 @@ import type { Payment, PaymentSummary, RevenueDataPoint } from '@/lib/types';
 const extract = (res: any) => res?.data ?? res;
 
 const paymentStatusColors: Record<string, string> = {
-  succeeded: 'bg-green-100 text-green-700',
-  failed: 'bg-red-100 text-red-700',
-  refunded: 'bg-gray-100 text-gray-600',
-  pending: 'bg-amber-100 text-amber-700',
+  succeeded: 'bg-success/10 text-success',
+  failed: 'bg-danger/10 text-danger',
+  refunded: 'bg-surface-elev text-text-muted',
+  pending: 'bg-warning/10 text-warning',
 };
 
 const recoveryColors: Record<string, string> = {
-  recovered: 'bg-green-100 text-green-700',
-  pending: 'bg-amber-100 text-amber-700',
-  abandoned: 'bg-red-100 text-red-700',
+  recovered: 'bg-success/10 text-success',
+  pending: 'bg-warning/10 text-warning',
+  abandoned: 'bg-danger/10 text-danger',
 };
 
 function CardSkeleton() {
   return (
     <div className="bg-surface rounded-card border border-border p-md flex items-center gap-md animate-pulse">
-      <div className="w-12 h-12 rounded-button bg-gray-200" />
+      <div className="w-12 h-12 rounded-button bg-border" />
       <div className="space-y-2">
-        <div className="h-3 w-20 bg-gray-200 rounded" />
-        <div className="h-5 w-16 bg-gray-200 rounded" />
+        <div className="h-3 w-20 bg-border rounded" />
+        <div className="h-5 w-16 bg-border rounded" />
       </div>
     </div>
   );
@@ -40,7 +40,7 @@ function TableSkeleton() {
   return (
     <div className="space-y-2 animate-pulse p-md">
       {Array.from({ length: 5 }).map((_, i) => (
-        <div key={i} className="h-10 bg-gray-100 rounded" />
+        <div key={i} className="h-10 bg-surface-elev rounded" />
       ))}
     </div>
   );
@@ -103,7 +103,7 @@ export default function PaymentsPage() {
   if (error && !loading && payments.length === 0) {
     return (
       <div className="p-md lg:p-lg flex flex-col items-center justify-center gap-md min-h-[50vh]">
-        <p className="text-body text-red-600">{error}</p>
+        <p className="text-body text-danger">{error}</p>
         <button
           onClick={fetchData}
           className="flex items-center gap-xs px-4 py-2 rounded-button bg-primary text-white text-body font-medium hover:bg-primary/90 transition-colors"
@@ -117,8 +117,8 @@ export default function PaymentsPage() {
 
   const summaryCards = summary
     ? [
-        { label: t('revenueToday'), value: formatBRL(summary.revenueToday), icon: DollarSign, color: 'text-green-600 bg-green-50' },
-        { label: t('revenueWeek'), value: formatBRL(summary.revenueWeek), icon: TrendingUp, color: 'text-blue-600 bg-blue-50' },
+        { label: t('revenueToday'), value: formatBRL(summary.revenueToday), icon: DollarSign, color: 'text-success bg-success/5' },
+        { label: t('revenueWeek'), value: formatBRL(summary.revenueWeek), icon: TrendingUp, color: 'text-info bg-info/5' },
         { label: t('revenueMonth'), value: formatBRL(summary.revenueMonth), icon: Calendar, color: 'text-purple-600 bg-purple-50' },
       ]
     : [];
@@ -128,7 +128,7 @@ export default function PaymentsPage() {
       <h1 className="text-h2 font-bold text-text-primary">{t('title')}</h1>
 
       {error && payments.length > 0 && (
-        <div className="p-sm rounded-button bg-red-50 text-red-600 text-body">{error}</div>
+        <div className="p-sm rounded-button bg-danger/5 text-danger text-body">{error}</div>
       )}
 
       {/* Summary cards */}
@@ -155,7 +155,7 @@ export default function PaymentsPage() {
       <div className="bg-surface rounded-card border border-border p-md">
         <h2 className="text-h4 font-semibold text-text-primary mb-md">{t('revenueTrend')}</h2>
         {loading ? (
-          <div className="h-[300px] bg-gray-100 rounded animate-pulse" />
+          <div className="h-[300px] bg-surface-elev rounded animate-pulse" />
         ) : (
           <RevenueChart data={revenueData} />
         )}
@@ -236,7 +236,7 @@ export default function PaymentsPage() {
                       <td className="px-md py-sm text-text-primary">{p.subscriber_name ?? '-'}</td>
                       <td className="px-md py-sm text-right text-text-primary">{formatBRL(p.amount)}</td>
                       <td className="px-md py-sm">
-                        <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', paymentStatusColors[p.status] ?? 'bg-gray-100 text-gray-600')}>
+                        <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', paymentStatusColors[p.status] ?? 'bg-surface-elev text-text-muted')}>
                           {formatPaymentStatus(p.status)}
                         </span>
                       </td>
@@ -254,7 +254,7 @@ export default function PaymentsPage() {
                 <div key={p.id} className="p-sm rounded-button border border-border bg-background">
                   <div className="flex items-center justify-between mb-xs">
                     <p className="font-medium text-text-primary">{p.subscriber_name ?? '-'}</p>
-                    <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', paymentStatusColors[p.status] ?? 'bg-gray-100 text-gray-600')}>
+                    <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', paymentStatusColors[p.status] ?? 'bg-surface-elev text-text-muted')}>
                       {formatPaymentStatus(p.status)}
                     </span>
                   </div>

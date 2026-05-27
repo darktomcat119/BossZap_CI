@@ -12,9 +12,9 @@ import type { HsmTemplate, TemplateFormData, TemplateStatus } from '@/lib/types'
 const extract = (res: any) => res?.data ?? res;
 
 const statusColors: Record<TemplateStatus, string> = {
-  approved: 'bg-green-100 text-green-700',
-  rejected: 'bg-red-100 text-red-700',
-  pending: 'bg-amber-100 text-amber-700',
+  approved: 'bg-success/10 text-success',
+  rejected: 'bg-danger/10 text-danger',
+  pending: 'bg-warning/10 text-warning',
 };
 
 const emptyForm: TemplateFormData = {
@@ -28,7 +28,7 @@ function TableSkeleton() {
   return (
     <div className="space-y-2 animate-pulse p-md">
       {Array.from({ length: 5 }).map((_, i) => (
-        <div key={i} className="h-10 bg-gray-100 rounded" />
+        <div key={i} className="h-10 bg-surface-elev rounded" />
       ))}
     </div>
   );
@@ -120,7 +120,7 @@ export default function TemplatesPage() {
   if (error) {
     return (
       <div className="p-md lg:p-lg flex flex-col items-center justify-center gap-md min-h-[50vh]">
-        <p className="text-body text-red-600">{error}</p>
+        <p className="text-body text-danger">{error}</p>
         <button
           onClick={fetchData}
           className="flex items-center gap-xs px-4 py-2 rounded-button bg-primary text-white text-body font-medium hover:bg-primary/90 transition-colors"
@@ -196,12 +196,12 @@ export default function TemplatesPage() {
                         <td className="px-md py-sm font-medium text-text-primary font-mono text-caption">{tmpl.name}</td>
                         <td className="px-md py-sm text-text-secondary">{tmpl.language}</td>
                         <td className="px-md py-sm">
-                          <span className="px-2 py-0.5 rounded-full text-caption font-medium bg-gray-100 text-gray-700">
+                          <span className="px-2 py-0.5 rounded-full text-caption font-medium bg-surface-elev text-text-secondary">
                             {formatTemplateCategory(tmpl.category)}
                           </span>
                         </td>
                         <td className="px-md py-sm">
-                          <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', statusColors[tmpl.meta_status] ?? 'bg-gray-100 text-gray-600')}>
+                          <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', statusColors[tmpl.meta_status] ?? 'bg-surface-elev text-text-muted')}>
                             {formatTemplateStatus(tmpl.meta_status)}
                           </span>
                         </td>
@@ -231,7 +231,7 @@ export default function TemplatesPage() {
                   <div className="flex items-center justify-between">
                     <p className="font-mono text-caption font-medium text-text-primary">{tmpl.name}</p>
                     <div className="flex items-center gap-xs">
-                      <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', statusColors[tmpl.meta_status] ?? 'bg-gray-100 text-gray-600')}>
+                      <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', statusColors[tmpl.meta_status] ?? 'bg-surface-elev text-text-muted')}>
                         {formatTemplateStatus(tmpl.meta_status)}
                       </span>
                       <button
@@ -244,7 +244,7 @@ export default function TemplatesPage() {
                   </div>
                   <div className="flex gap-sm text-caption text-text-secondary">
                     <span>{tmpl.language}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
+                    <span className="px-2 py-0.5 rounded-full bg-surface-elev text-text-secondary font-medium">
                       {formatTemplateCategory(tmpl.category)}
                     </span>
                   </div>

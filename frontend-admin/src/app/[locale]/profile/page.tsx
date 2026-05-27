@@ -235,7 +235,7 @@ export default function ProfilePage() {
                     autoComplete="new-password"
                     className={cn(
                       'w-full px-3 py-2 rounded-button border bg-surface text-body text-text-primary focus:outline-none focus:ring-2 focus:ring-primary/30',
-                      newPwd && newPwd.length < 8 ? 'border-red-300' : 'border-border',
+                      newPwd && newPwd.length < 8 ? 'border-danger/30' : 'border-border',
                     )}
                   />
                   <p className="text-caption text-text-secondary mt-xs">{t('passwordHint')}</p>
@@ -251,7 +251,7 @@ export default function ProfilePage() {
                     autoComplete="new-password"
                     className={cn(
                       'w-full px-3 py-2 rounded-button border bg-surface text-body text-text-primary focus:outline-none focus:ring-2 focus:ring-primary/30',
-                      confirmPwd && confirmPwd !== newPwd ? 'border-red-300' : 'border-border',
+                      confirmPwd && confirmPwd !== newPwd ? 'border-danger/30' : 'border-border',
                     )}
                   />
                 </div>

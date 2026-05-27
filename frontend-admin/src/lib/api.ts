@@ -87,6 +87,33 @@ export const subscribersApi = {
   ) => request(`/subscribers/${id}`, { method: 'PATCH', body: data }),
 };
 
+// ── System info (read-only env / integration snapshot) ──
+export interface SystemInfoIntegration {
+  key: string;
+  label: string;
+  configured: boolean;
+  mode?: 'test' | 'live' | null;
+  detail?: string | null;
+}
+export interface SystemInfo {
+  integrations: SystemInfoIntegration[];
+  runtime: {
+    node_env: string;
+    app_url: string | null;
+    admin_url: string | null;
+    landing_url: string | null;
+    domain: string | null;
+    default_language: string | null;
+  };
+  flags: {
+    reminders_enabled: boolean;
+  };
+}
+
+export const systemInfoApi = {
+  get: () => request('/health/system-info') as Promise<SystemInfo>,
+};
+
 // ── WhatsApp Business Profile ──
 // Reads / patches Meta's whatsapp_business_profile for the BossZap bot.
 // Janete's May 21 ask: "How can we add a photo and a fixed name to our

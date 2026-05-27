@@ -47,6 +47,7 @@
     "serviceOrders": "Órdenes de Servicio",
     "catalog": "Productos/Servicios",
     "reports": "Informes",
+    "team": "Equipo",
     "profile": "Configuración",
     "logout": "Cerrar Sesión",
     "quickActions": {
@@ -69,8 +70,10 @@
     "name": "Nombre Completo",
     "logout": "Cerrar Sesión",
     "forgotPassword": "¿Olvidaste tu contraseña?",
-    "forgotInstructions": "Para restablecer tu contraseña, envíale un mensaje a BossZap en WhatsApp desde el número con el que te registraste. El bot te reconoce y te ayuda a crear una nueva contraseña en segundos.",
-    "forgotContactWhatsapp": "📱 Hablar con BossZap en WhatsApp",
+    "forgotInstructions": "Ingresa el email de tu cuenta. Te enviaremos un enlace de recuperación por WhatsApp al número principal registrado.",
+    "forgotSubmit": "Enviar enlace",
+    "forgotSentTitle": "¡Listo!",
+    "forgotSentBody": "Si ese email está registrado, enviamos un enlace de recuperación por WhatsApp al número principal de la cuenta. El enlace es válido por 1 hora.",
     "createAccount": "Crear cuenta",
     "alreadyHaveAccount": "¿Ya tienes una cuenta?",
     "noAccount": "¿No tienes una cuenta?",
@@ -264,6 +267,11 @@
     "print": "Imprimir"
   },
   "clients": {
+    "uploadAvatar": "Cambiar foto",
+    "avatarUpdated": "¡Foto actualizada!",
+    "avatarTooLarge": "Imagen demasiado grande (máx. 5MB).",
+    "avatarBadType": "Formato no soportado. Usa PNG, JPG o WEBP.",
+    "avatarUploadError": "Falló el envío. Inténtalo de nuevo.",
     "title": "Clientes",
     "subtitle": "Tus clientes y el historial de cada uno",
     "addClient": "Nuevo Cliente",
@@ -590,5 +598,79 @@
     "cancelled": "Cancelada",
     "manageSubscription": "Gestionar suscripción",
     "noPayments": "Aún no hay pagos."
+  },
+  "team": {
+    "title": "Equipo y dispositivos",
+    "subtitle": "Gestiona qué teléfonos y qué personas tienen acceso a tu cuenta BossZap.",
+    "phones": {
+      "title": "Teléfonos autorizados",
+      "hint": "Cualquier teléfono listado aquí puede enviar mensajes a BossZap en nombre de este negocio. Los mensajes de teléfonos no autorizados se tratan como nuevos registros.",
+      "empty": "Aún no hay teléfonos vinculados.",
+      "add": "Agregar",
+      "addTitle": "Agregar teléfono",
+      "addHint": "Elige cómo se autoriza este número para usar el bot de tu cuenta.",
+      "phoneLabel": "Número (con código de país, sin +)",
+      "labelLabel": "Etiqueta (opcional)",
+      "modeLabel": "¿Cómo autorizar?",
+      "modeInvite": "Enviar invitación por WhatsApp",
+      "modeInviteHint": "BossZap envía un mensaje de confirmación al número invitado. Más seguro.",
+      "modeDirect": "Activar directamente",
+      "modeDirectHint": "Confirmo que es mi número / de mi equipo. Se activa de inmediato sin confirmación.",
+      "primary": "Principal",
+      "pending": "Esperando confirmación",
+      "remove": "Eliminar",
+      "confirmRemove": "¿Eliminar este teléfono?",
+      "removed": "Teléfono eliminado.",
+      "added": "Teléfono agregado.",
+      "inviteSent": "Invitación enviada por WhatsApp.",
+      "tokenTitle": "✅ ¡Invitación enviada!",
+      "tokenBody": "El número invitado recibió un mensaje de BossZap con el código de abajo. Debe responder CONFIRMAR XXXXXX en nuestro WhatsApp para activarlo."
+    },
+    "users": {
+      "title": "Usuarios del panel",
+      "hint": "Cada usuario tiene su propio email y contraseña para acceder al panel. Los miembros pueden ver todo; solo el propietario puede gestionar el equipo y los teléfonos.",
+      "invite": "Invitar",
+      "inviteTitle": "Invitar usuario",
+      "inviteHint": "El invitado recibirá un enlace para crear su propia contraseña y acceder al panel.",
+      "emailLabel": "Email",
+      "nameLabel": "Nombre (opcional)",
+      "owner": "Propietario",
+      "invited": "Invitación pendiente",
+      "you": "tú",
+      "remove": "Eliminar",
+      "confirmRemove": "¿Eliminar este usuario?",
+      "removed": "Usuario eliminado.",
+      "linkTitle": "🔗 Enlace de invitación creado",
+      "linkBody": "Copia el enlace de abajo y envíalo al invitado como prefieras (email, WhatsApp, etc.). El enlace expira en 7 días."
+    },
+    "common": {
+      "cancel": "Cancelar",
+      "close": "Cerrar",
+      "copied": "¡Copiado!"
+    }
+  },
+  "resetPassword": {
+    "title": "Nueva contraseña",
+    "subtitle": "Elige una nueva contraseña para acceder a BossZap.",
+    "missingToken": "Enlace inválido — falta el token.",
+    "tooShort": "La contraseña debe tener al menos 8 caracteres.",
+    "mismatch": "Las contraseñas no coinciden.",
+    "passwordLabel": "Nueva contraseña",
+    "placeholder": "Mínimo 8 caracteres",
+    "confirmLabel": "Confirmar contraseña",
+    "submit": "Cambiar contraseña",
+    "success": "¡Contraseña cambiada! Redirigiendo al login…"
+  },
+  "inviteAccept": {
+    "title": "Aceptar invitación",
+    "subtitle": "Elige tu contraseña para acceder al panel de BossZap.",
+    "missingToken": "Enlace de invitación inválido.",
+    "tooShort": "La contraseña debe tener al menos 8 caracteres.",
+    "mismatch": "Las contraseñas no coinciden.",
+    "passwordLabel": "Nueva contraseña",
+    "passwordPlaceholder": "Mínimo 8 caracteres",
+    "confirmLabel": "Confirmar contraseña",
+    "submit": "Activar cuenta",
+    "success": "¡Listo! Por favor inicia sesión."
   }
 }

@@ -27,20 +27,20 @@ const severityIconConfig: Record<
 > = {
   critical: {
     icon: AlertCircle,
-    bg: 'bg-red-50',
-    text: 'text-red-600',
+    bg: 'bg-danger/5',
+    text: 'text-danger',
     ring: 'ring-red-200',
   },
   warning: {
     icon: AlertTriangle,
-    bg: 'bg-amber-50',
-    text: 'text-amber-600',
+    bg: 'bg-warning/5',
+    text: 'text-warning',
     ring: 'ring-amber-200',
   },
   info: {
     icon: Info,
-    bg: 'bg-blue-50',
-    text: 'text-blue-600',
+    bg: 'bg-info/5',
+    text: 'text-info',
     ring: 'ring-blue-200',
   },
 };
@@ -49,10 +49,10 @@ function CardSkeleton() {
   return (
     <div className="bg-surface rounded-card border border-border p-md animate-pulse">
       <div className="flex gap-md">
-        <div className="w-10 h-10 bg-gray-200 rounded-full" />
+        <div className="w-10 h-10 bg-border rounded-full" />
         <div className="flex-1 space-y-2">
-          <div className="h-4 w-1/3 bg-gray-200 rounded" />
-          <div className="h-3 w-2/3 bg-gray-200 rounded" />
+          <div className="h-4 w-1/3 bg-border rounded" />
+          <div className="h-3 w-2/3 bg-border rounded" />
         </div>
       </div>
     </div>
@@ -158,7 +158,7 @@ export default function NotificationsPage() {
       </div>
 
       {error && (
-        <div className="bg-surface rounded-card border border-red-200 p-md text-red-600 text-body">
+        <div className="bg-surface rounded-card border border-danger/30 p-md text-danger text-body">
           {error}
         </div>
       )}

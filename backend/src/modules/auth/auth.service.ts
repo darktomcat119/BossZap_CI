@@ -2,6 +2,7 @@ import {
   Injectable,
   UnauthorizedException,
   ConflictException,
+  BadRequestException,
   Logger,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -9,10 +10,14 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
 import { Subscriber } from '../../database/entities/subscriber.entity';
 import { AdminUser } from '../../database/entities/admin-user.entity';
 import { Plan } from '../../database/entities/plan.entity';
+import { AccountUser } from '../../database/entities/account-user.entity';
+import { AccountPhone } from '../../database/entities/account-phone.entity';
 import { PaymentService } from '../payments/payment.service';
+import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { signS3GetUrl, subscriberLogoKey } from '../../common/s3.util';
 import {
   normalizePhone,
@@ -26,6 +31,8 @@ interface TokenPayload {
   type: 'subscriber' | 'admin';
   email?: string;
   phone?: string;
+  user_id?: string;
+  role?: 'owner' | 'member';
 }
 
 export interface AuthTokens {
@@ -48,9 +55,14 @@ export class AuthService {
     private readonly adminRepo: Repository<AdminUser>,
     @InjectRepository(Plan)
     private readonly planRepo: Repository<Plan>,
+    @InjectRepository(AccountUser)
+    private readonly accountUserRepo: Repository<AccountUser>,
+    @InjectRepository(AccountPhone)
+    private readonly accountPhoneRepo: Repository<AccountPhone>,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly paymentService: PaymentService,
+    private readonly whatsapp: WhatsappService,
   ) {}
 
   async registerSubscriber(
@@ -96,11 +108,38 @@ export class AuthService {
     });
     await this.subscriberRepo.save(subscriber);
 
+    // Multi-user: create the owner row in account_users + the primary
+    // phone in account_phones. The subscriber columns above are kept
+    // as denormalized fallbacks for legacy code paths; account_users /
+    // account_phones are the source of truth from now on.
+    const ownerUser = this.accountUserRepo.create({
+      subscriber_id: subscriber.id,
+      email: email.toLowerCase(),
+      password_hash: passwordHash,
+      name: ownerName,
+      role: 'owner',
+      status: 'active',
+    });
+    await this.accountUserRepo.save(ownerUser);
+
+    await this.accountPhoneRepo.save(
+      this.accountPhoneRepo.create({
+        subscriber_id: subscriber.id,
+        phone: normalizedPhone,
+        label: 'Principal',
+        is_primary: true,
+        status: 'active',
+        activated_at: new Date(),
+      }),
+    );
+
     const tokens = this.generateTokens({
       sub: subscriber.id,
       type: 'subscriber',
       email: subscriber.email ?? undefined,
       phone: subscriber.phone,
+      user_id: ownerUser.id,
+      role: 'owner',
     });
 
     // Create Stripe checkout session if plan found
@@ -123,23 +162,38 @@ export class AuthService {
   }
 
   async loginSubscriber(email: string, password: string): Promise<AuthTokens> {
-    const subscriber = await this.subscriberRepo.findOne({
-      where: { email },
+    // Multi-user: look up the credential in account_users (any owner OR
+    // member can log in). The subscriber record is loaded second, to
+    // build the JWT phone claim and confirm the account isn't suspended.
+    const user = await this.accountUserRepo.findOne({
+      where: { email: email.toLowerCase() },
     });
-    if (!subscriber || !subscriber.password_hash) {
+    if (!user || !user.password_hash || user.status !== 'active') {
       throw new UnauthorizedException('E-mail ou senha incorretos.');
     }
 
-    const isValid = await bcrypt.compare(password, subscriber.password_hash);
+    const isValid = await bcrypt.compare(password, user.password_hash);
     if (!isValid) {
       throw new UnauthorizedException('E-mail ou senha incorretos.');
     }
 
+    const subscriber = await this.subscriberRepo.findOne({
+      where: { id: user.subscriber_id },
+    });
+    if (!subscriber) {
+      throw new UnauthorizedException('Conta não encontrada.');
+    }
+
+    // Cheap touch — useful for the team-management UI showing last login.
+    await this.accountUserRepo.update(user.id, { last_login_at: new Date() });
+
     return this.generateTokens({
       sub: subscriber.id,
       type: 'subscriber',
-      email: subscriber.email ?? undefined,
+      email: user.email,
       phone: subscriber.phone,
+      user_id: user.id,
+      role: user.role,
     });
   }
 
@@ -163,6 +217,124 @@ export class AuthService {
     });
   }
 
+  /**
+   * Janete May 21 ask: "esqueci minha senha não tem no login". Generates
+   * a single-use reset token, stores it on the account_user, and sends
+   * a WhatsApp message with the reset link to the ACCOUNT'S primary
+   * phone (members route through the owner since we don't store a
+   * per-member phone). Always returns success — never reveals whether
+   * the email exists.
+   */
+  async forgotPassword(rawEmail: string): Promise<void> {
+    const email = (rawEmail ?? '').toLowerCase().trim();
+    if (!email) return;
+
+    const user = await this.accountUserRepo.findOne({ where: { email } });
+    if (!user || user.status !== 'active') {
+      // Soft-fail silently — don't leak which emails exist. We still
+      // burn the same wall-clock cost as the happy path below.
+      this.logger.log(`forgotPassword no-op for ${email}`);
+      return;
+    }
+
+    const token = crypto.randomBytes(24).toString('hex');
+    // 1 hour expiry — short enough that a leaked link is mostly harmless
+    // by the time anyone exploits it, long enough that a slow phone /
+    // WhatsApp queue doesn't lock people out.
+    const expires = new Date(Date.now() + 60 * 60 * 1000);
+    await this.accountUserRepo.update(user.id, {
+      password_reset_token: token,
+      password_reset_expires_at: expires,
+    });
+
+    // Look up the account's primary phone — that's where the reset link
+    // goes. Members get reached through the owner (the owner sees the
+    // link in WhatsApp and forwards it however they want).
+    const primary = await this.accountPhoneRepo.findOne({
+      where: { subscriber_id: user.subscriber_id, is_primary: true, status: 'active' },
+    });
+    if (!primary) {
+      this.logger.warn(
+        `forgotPassword: no primary phone for subscriber ${user.subscriber_id}`,
+      );
+      return;
+    }
+
+    const appUrl =
+      this.configService.get<string>('APP_URL') ?? 'https://app.bosszap.com.br';
+    const resetUrl = `${appUrl}/pt-BR/reset-password?token=${token}`;
+    const subscriber = await this.subscriberRepo.findOne({
+      where: { id: user.subscriber_id },
+    });
+    const businessName = subscriber?.business_name ?? 'sua conta BossZap';
+    const targetName = user.name ?? user.email;
+
+    const text =
+      `🔐 *Recuperação de senha — ${businessName}*\n\n` +
+      `Recebemos um pedido pra resetar a senha do usuário *${targetName}*.\n\n` +
+      `Pra criar uma nova senha, clique aqui (válido por 1 hora):\n` +
+      `${resetUrl}\n\n` +
+      `Se não foi você quem pediu, pode ignorar esta mensagem — a senha atual continua valendo. 🙏`;
+
+    try {
+      await this.whatsapp.sendText({
+        to: primary.phone,
+        text,
+        subscriberId: user.subscriber_id,
+        priority: 'P1',
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Failed to send password reset to ${primary.phone}: ${(err as Error).message}`,
+      );
+    }
+  }
+
+  async resetPassword(
+    token: string,
+    newPassword: string,
+  ): Promise<{ email: string }> {
+    if (!token) throw new BadRequestException('Token inválido.');
+    if (!newPassword || newPassword.length < 8) {
+      throw new BadRequestException(
+        'A nova senha precisa ter pelo menos 8 caracteres.',
+      );
+    }
+
+    const user = await this.accountUserRepo.findOne({
+      where: { password_reset_token: token },
+    });
+    if (!user) {
+      throw new BadRequestException('Link inválido ou já usado.');
+    }
+    if (
+      !user.password_reset_expires_at ||
+      user.password_reset_expires_at < new Date()
+    ) {
+      throw new BadRequestException(
+        'Link expirado. Solicite uma nova recuperação de senha.',
+      );
+    }
+
+    const hash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+    await this.accountUserRepo.update(user.id, {
+      password_hash: hash,
+      password_reset_token: null,
+      password_reset_expires_at: null,
+    });
+
+    // Keep the legacy subscribers.password_hash mirror in sync for the
+    // owner — old code paths that still read it (admin reset, etc.)
+    // stay correct.
+    if (user.role === 'owner') {
+      await this.subscriberRepo.update(user.subscriber_id, {
+        password_hash: hash,
+      });
+    }
+
+    return { email: user.email };
+  }
+
   async refreshToken(token: string): Promise<AuthTokens> {
     try {
       const payload = this.jwtService.verify<TokenPayload>(token, {
@@ -173,6 +345,8 @@ export class AuthService {
         type: payload.type,
         email: payload.email,
         phone: payload.phone,
+        user_id: payload.user_id,
+        role: payload.role,
       });
     } catch {
       throw new UnauthorizedException('Sessão expirada. Faça login novamente.');

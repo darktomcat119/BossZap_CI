@@ -72,6 +72,25 @@ export class AuthController {
     return this.authService.loginSubscriber(dto.email, dto.password);
   }
 
+  @Post('forgot-password')
+  @ApiOperation({
+    summary:
+      'Request a password reset. Always returns success (no email-enumeration leak). When the email matches an account_user, a reset link is sent to the account\'s primary WhatsApp number.',
+  })
+  async forgotPassword(@Body() body: { email: string }) {
+    await this.authService.forgotPassword(body?.email ?? '');
+    return { success: true };
+  }
+
+  @Post('reset-password')
+  @ApiOperation({
+    summary:
+      'Consume a password-reset token and set a new password. The token is single-use and expires after 1 hour.',
+  })
+  async resetPassword(@Body() body: { token: string; new_password: string }) {
+    return this.authService.resetPassword(body?.token ?? '', body?.new_password ?? '');
+  }
+
   @Post('refresh')
   @ApiOperation({ summary: 'Refresh access token' })
   async refresh(@Body() dto: RefreshTokenDto) {

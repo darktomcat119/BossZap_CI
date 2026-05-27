@@ -152,7 +152,7 @@ export default function WhatsappProfilePage() {
           <Loader2 className="h-5 w-5 animate-spin" />
         </div>
       ) : error ? (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-md text-body text-red-700">
+        <div className="rounded-lg border border-danger/30 bg-danger/5 p-md text-body text-danger">
           {error}
         </div>
       ) : (

@@ -10,6 +10,7 @@ import {
   UsageTracking,
   AuditLog,
   ConversationHistory,
+  AccountUser,
 } from '../../database/entities';
 import { AdminSubscriberFiltersDto } from './dto/admin-subscriber-filters.dto';
 import { signS3GetUrl } from '../../common/s3.util';
@@ -46,6 +47,8 @@ export class AdminSubscribersService {
     private readonly auditLogRepo: Repository<AuditLog>,
     @InjectRepository(ConversationHistory)
     private readonly conversationRepo: Repository<ConversationHistory>,
+    @InjectRepository(AccountUser)
+    private readonly accountUserRepo: Repository<AccountUser>,
   ) {}
 
   async findAll(
@@ -255,7 +258,20 @@ export class AdminSubscribersService {
   async resetPassword(id: string): Promise<{ temporary_password: string }> {
     const subscriber = await this.findSubscriberOrFail(id);
     const temporary = crypto.randomBytes(6).toString('hex');
-    subscriber.password_hash = await bcrypt.hash(temporary, 10);
+    const hash = await bcrypt.hash(temporary, 10);
+
+    // Multi-user: reset the OWNER's password (members get their own
+    // reset via the dashboard, not via admin). Falls back to the legacy
+    // subscribers.password_hash column too so a freshly migrated
+    // account that hasn't been re-saved through account_users still
+    // works.
+    const owner = await this.accountUserRepo.findOne({
+      where: { subscriber_id: id, role: 'owner' },
+    });
+    if (owner) {
+      await this.accountUserRepo.update(owner.id, { password_hash: hash });
+    }
+    subscriber.password_hash = hash;
     await this.subscriberRepo.save(subscriber);
     await this.createAuditEntry(id, 'subscriber_password_reset');
     return { temporary_password: temporary };

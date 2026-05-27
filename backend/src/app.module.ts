@@ -22,6 +22,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { SubscriberCategoriesModule } from './modules/subscriber-categories/subscriber-categories.module';
 import { ProductsModule } from './modules/products/products.module';
 import { ClientsModule } from './modules/clients/clients.module';
+import { AccountModule } from './modules/account/account.module';
 import { RemindersModule } from './modules/reminders/reminders.module';
 import { PixModule } from './modules/pix/pix.module';
 import { SearchModule } from './modules/search/search.module';
@@ -74,6 +75,7 @@ import { LoggerService } from './config/logger.service';
     SubscriberCategoriesModule,
     ProductsModule,
     ClientsModule,
+    AccountModule,
     RemindersModule,
     PixModule,
     SearchModule,

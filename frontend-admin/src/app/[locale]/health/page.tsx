@@ -21,22 +21,22 @@ const serviceIcons: Record<string, React.ElementType> = {
 };
 
 const statusColors: Record<ServiceStatus, { bg: string; dot: string; text: string }> = {
-  operational: { bg: 'bg-green-50', dot: 'bg-green-500', text: 'text-green-700' },
-  degraded: { bg: 'bg-amber-50', dot: 'bg-amber-500', text: 'text-amber-700' },
-  down: { bg: 'bg-red-50', dot: 'bg-red-500', text: 'text-red-700' },
+  operational: { bg: 'bg-success/5', dot: 'bg-success', text: 'text-success' },
+  degraded: { bg: 'bg-warning/5', dot: 'bg-warning', text: 'text-warning' },
+  down: { bg: 'bg-danger/5', dot: 'bg-danger', text: 'text-danger' },
 };
 
 const workerStateColors: Record<WorkerState, string> = {
-  running: 'bg-green-100 text-green-700',
-  idle: 'bg-amber-100 text-amber-700',
-  stopped: 'bg-red-100 text-red-700',
+  running: 'bg-success/10 text-success',
+  idle: 'bg-warning/10 text-warning',
+  stopped: 'bg-danger/10 text-danger',
 };
 
 function CardSkeleton() {
   return (
-    <div className="rounded-card border border-border p-md animate-pulse bg-gray-50">
-      <div className="h-6 w-6 bg-gray-200 rounded mb-sm" />
-      <div className="h-4 w-24 bg-gray-200 rounded" />
+    <div className="rounded-card border border-border p-md animate-pulse bg-background">
+      <div className="h-6 w-6 bg-border rounded mb-sm" />
+      <div className="h-4 w-24 bg-border rounded" />
     </div>
   );
 }
@@ -45,7 +45,7 @@ function TableSkeleton() {
   return (
     <div className="space-y-2 animate-pulse p-md">
       {Array.from({ length: 4 }).map((_, i) => (
-        <div key={i} className="h-10 bg-gray-100 rounded" />
+        <div key={i} className="h-10 bg-surface-elev rounded" />
       ))}
     </div>
   );
@@ -131,7 +131,7 @@ export default function HealthPage() {
   if (error) {
     return (
       <div className="p-md lg:p-lg flex flex-col items-center justify-center gap-md min-h-[50vh]">
-        <p className="text-body text-red-600">{error}</p>
+        <p className="text-body text-danger">{error}</p>
         <button
           onClick={fetchData}
           className="flex items-center gap-xs px-4 py-2 rounded-button bg-primary text-white text-body font-medium hover:bg-primary/90 transition-colors"
@@ -216,7 +216,7 @@ export default function HealthPage() {
               </div>
               <div className="p-md rounded-button bg-background">
                 <p className="text-caption text-text-secondary mb-xs">{t('failedJobs')}</p>
-                <p className="text-h3 font-bold text-red-600">{queue.failedJobs}</p>
+                <p className="text-h3 font-bold text-danger">{queue.failedJobs}</p>
               </div>
             </div>
           ) : null}
@@ -248,7 +248,7 @@ export default function HealthPage() {
                       <tr key={worker.name} className="border-b border-border last:border-0">
                         <td className="px-md py-sm font-medium text-text-primary font-mono text-caption">{worker.name}</td>
                         <td className="px-md py-sm">
-                          <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', workerStateColors[worker.state] ?? 'bg-gray-100 text-gray-600')}>
+                          <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', workerStateColors[worker.state] ?? 'bg-surface-elev text-text-muted')}>
                             {formatWorkerState(worker.state)}
                           </span>
                         </td>
@@ -268,7 +268,7 @@ export default function HealthPage() {
                   <div key={worker.name} className="p-sm rounded-button border border-border bg-background">
                     <div className="flex items-center justify-between mb-xs">
                       <p className="font-mono text-caption font-medium text-text-primary">{worker.name}</p>
-                      <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', workerStateColors[worker.state] ?? 'bg-gray-100 text-gray-600')}>
+                      <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', workerStateColors[worker.state] ?? 'bg-surface-elev text-text-muted')}>
                         {formatWorkerState(worker.state)}
                       </span>
                     </div>
@@ -288,10 +288,10 @@ export default function HealthPage() {
       <div className="bg-surface rounded-card border border-border p-md">
         <div className="flex items-center justify-between mb-md gap-sm flex-wrap">
           <div className="flex items-center gap-sm">
-            <AlertCircle className="w-5 h-5 text-red-500" />
+            <AlertCircle className="w-5 h-5 text-danger" />
             <h2 className="text-h4 font-semibold text-text-primary">{t('failedJobsTitle')}</h2>
             {failedJobs.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-caption font-medium">
+              <span className="px-2 py-0.5 rounded-full bg-danger/10 text-danger text-caption font-medium">
                 {failedJobs.length}
               </span>
             )}
@@ -300,7 +300,7 @@ export default function HealthPage() {
             <button
               onClick={handleCleanFailed}
               disabled={cleaning || loading}
-              className="flex items-center gap-xs px-3 py-1.5 rounded-button bg-red-600 text-white text-caption font-medium hover:bg-red-700 transition-colors disabled:opacity-50"
+              className="flex items-center gap-xs px-3 py-1.5 rounded-button bg-danger text-white text-caption font-medium hover:bg-danger/90 transition-colors disabled:opacity-50"
             >
               <Trash2 className={cn('w-3.5 h-3.5', cleaning && 'animate-pulse')} />
               {cleaning ? t('cleaning') : t('cleanAll')}
@@ -315,7 +315,7 @@ export default function HealthPage() {
         ) : (
           <div className="space-y-xs">
             {failedJobs.map((job) => (
-              <div key={`${job.queue}-${job.id}`} className="p-sm rounded-button border border-red-100 bg-red-50/30">
+              <div key={`${job.queue}-${job.id}`} className="p-sm rounded-button border border-danger/20 bg-danger/5">
                 <div className="flex items-center justify-between gap-sm flex-wrap mb-xs">
                   <div className="flex items-center gap-xs">
                     <span className="font-mono text-caption font-medium text-text-primary">{job.queue}</span>
@@ -328,7 +328,7 @@ export default function HealthPage() {
                     {formatDateTimeBR(job.failed_at)}
                   </span>
                 </div>
-                <p className="text-caption text-red-700 font-mono break-all">{job.failedReason}</p>
+                <p className="text-caption text-danger font-mono break-all">{job.failedReason}</p>
               </div>
             ))}
           </div>

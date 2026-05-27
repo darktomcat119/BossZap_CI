@@ -7,6 +7,7 @@ import { ProductsService } from '../products/products.service';
 import { ClientsService } from '../clients/clients.service';
 import { SubscribersService } from '../subscribers/subscribers.service';
 import { MediaService } from '../whatsapp/media.service';
+import { EventsGateway } from '../websocket/events.gateway';
 import { signS3GetUrl } from '../../common/s3.util';
 import { extractReferencePerson } from '../../common/extract-person';
 import {
@@ -54,6 +55,7 @@ export class ActionExecutorService {
     private readonly clients: ClientsService,
     private readonly subscribers: SubscribersService,
     private readonly media: MediaService,
+    private readonly events: EventsGateway,
   ) {}
 
   async execute(
@@ -923,6 +925,20 @@ export class ActionExecutorService {
     this.logger.log(
       `Client photo updated: subscriber=${subscriberId} client=${clientId}`,
     );
+    // Broadcast to any open Clientes page on this subscriber's account
+    // so the new photo appears without an F5. We sign the URL first so
+    // the listener gets a usable src directly. Best-effort: a websocket
+    // emit failure must not break the WhatsApp reply path.
+    try {
+      const signed = await this.clients.withSignedAvatar(updated);
+      this.events.emitClientUpdated(subscriberId, signed);
+    } catch (err) {
+      this.logger.warn(
+        `Failed to emit client:updated for ${clientId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
     return { id: updated.id, name: updated.name };
   }
 

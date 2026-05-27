@@ -18,6 +18,7 @@ import { SubscriberCategoriesModule } from '../subscriber-categories/subscriber-
 import { ProductsModule } from '../products/products.module';
 import { ClientsModule } from '../clients/clients.module';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
+import { WebsocketModule } from '../websocket/websocket.module';
 
 @Module({
   imports: [
@@ -33,6 +34,9 @@ import { WhatsappModule } from '../whatsapp/whatsapp.module';
     // For the CLIENT_PHOTO_SET intent — ActionExecutor needs to
     // download incoming WhatsApp images and push them to S3.
     forwardRef(() => WhatsappModule),
+    // Broadcast 'client:updated' after applyClientPhoto so any open
+    // Clientes page picks up the new avatar without a page refresh.
+    WebsocketModule,
   ],
   providers: [
     OrchestratorService,

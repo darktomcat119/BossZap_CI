@@ -40,4 +40,13 @@ export class AdminHealthController {
   cleanFailedJobs() {
     return this.service.cleanFailedJobs();
   }
+
+  @Get('system-info')
+  @ApiOperation({
+    summary:
+      'Read-only snapshot of configured integrations and runtime env. Secrets are NEVER returned — only presence flags and non-sensitive prefixes (e.g. sk_test_…).',
+  })
+  getSystemInfo() {
+    return this.service.getSystemInfo();
+  }
 }

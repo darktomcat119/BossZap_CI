@@ -8,6 +8,7 @@ import { Repository, Between, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { Event } from '../../database/entities/event.entity';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
+import { EventsGateway } from '../websocket/events.gateway';
 
 export interface PaginatedEvents {
   data: Event[];
@@ -24,6 +25,7 @@ export class AgendaService {
   constructor(
     @InjectRepository(Event)
     private readonly eventRepo: Repository<Event>,
+    private readonly events: EventsGateway,
   ) {}
 
   async createEvent(
@@ -35,7 +37,15 @@ export class AgendaService {
       subscriber_id: subscriberId,
       status: 'scheduled',
     });
-    return this.eventRepo.save(event);
+    const saved = await this.eventRepo.save(event);
+    // Live update for any open calendar / dashboard / notifications.
+    // Best-effort: websocket failure must not break the create.
+    try {
+      this.events.emitEventCreated(subscriberId, saved);
+    } catch {
+      /* websocket optional */
+    }
+    return saved;
   }
 
   /**

@@ -416,11 +416,19 @@ export type WebSocketEventName =
   | 'financial:created'
   | 'event:created'
   | 'budget:created'
+  | 'client:updated'
   | 'subscription:updated';
 
 export interface WebSocketEventMap {
   'financial:created': FinancialRecord;
   'event:created': CalendarEvent;
   'budget:created': Budget;
+  /**
+   * Fired after a client's avatar or profile is changed server-side
+   * (WhatsApp CLIENT_PHOTO_SET or CRM upload). Carries the full
+   * client row with a freshly-signed avatar_url so the listener can
+   * patch the local list inline.
+   */
+  'client:updated': Client;
   'subscription:updated': { subscriber_id: string; status: string; plan_id: string | null };
 }

@@ -65,7 +65,15 @@
     "logs": "Audit Logs",
     "health": "System Health",
     "templates": "HSM Templates",
-    "whatsappProfile": "WhatsApp Profile"
+    "whatsappProfile": "WhatsApp Profile",
+    "settings": "Settings",
+    "groups": {
+      "overview": "Overview",
+      "customers": "Customers",
+      "support": "Support",
+      "whatsappAi": "WhatsApp & AI",
+      "system": "System"
+    }
   },
   "auth": {
     "brandTitle": "BossZap Admin",
@@ -313,5 +321,33 @@
     "myProfile": "My Profile",
     "logout": "Log out",
     "administrator": "Administrator"
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Integration status and operational configuration.",
+    "readOnlyTitle": "Why read-only?",
+    "readOnlyBody": "API keys (Stripe, OpenAI, AWS, WhatsApp) stay on the server for security — a compromised admin account can't rotate them from here. To change a key, edit .env.production via SSH and restart the backend. Plan pricing and WhatsApp profile text are already editable on the Plans and WhatsApp Profile pages.",
+    "integrationsSection": "Integrations",
+    "runtimeSection": "Environment",
+    "flagsSection": "Operational flags",
+    "statusConfigured": "Configured",
+    "statusMissing": "Not configured",
+    "statusTest": "TEST mode",
+    "statusLive": "LIVE mode",
+    "statusOptional": "Optional — recommended",
+    "flagsHint": "To change a flag, edit the corresponding variable in .env.production and restart the backend.",
+    "runtime": {
+      "nodeEnv": "NODE_ENV",
+      "appUrl": "App URL",
+      "adminUrl": "Admin URL",
+      "landingUrl": "Landing URL",
+      "domain": "Domain",
+      "defaultLanguage": "Default language"
+    },
+    "flags": {
+      "reminders": "Reminders cron",
+      "on": "Enabled",
+      "off": "Disabled"
+    }
   }
 }

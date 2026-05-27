@@ -13,11 +13,14 @@ import {
   ChevronDown,
   AlertCircle,
   X,
+  Camera,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { clientsService } from "@/services/clients.service";
 import { ClientAvatar } from "@/components/clients/client-avatar";
+import { useWebSocketEvent } from "@/hooks/use-websocket";
 import type {
   Client,
   ClientSummary,
@@ -63,6 +66,17 @@ export default function ClientesPage() {
     fetchClients();
   }, [fetchClients]);
 
+  // Live patch when a client is updated server-side (avatar change
+  // from WhatsApp OR from another browser tab). Same pattern as the
+  // dashboard's financial:created / event:created listeners.
+  useWebSocketEvent("client:updated", (updated) => {
+    setClients((prev) => {
+      const existing = prev.find((c) => c.id === updated.id);
+      if (!existing) return prev; // not in current list (different filter?) — ignore
+      return prev.map((c) => (c.id === updated.id ? updated : c));
+    });
+  });
+
   const toggleExpand = async (client: Client) => {
     if (expandedId === client.id) {
       setExpandedId(null);
@@ -98,6 +112,50 @@ export default function ClientesPage() {
       toast.error(t("deleteError"));
     } finally {
       setDeleting(false);
+    }
+  };
+
+  // Per-client uploading state so the camera icon shows a spinner on
+  // the one being uploaded without freezing the whole list.
+  const [avatarUploadingId, setAvatarUploadingId] = useState<string | null>(
+    null,
+  );
+
+  const handleAvatarUpload = async (client: Client, file: File) => {
+    // Soft client-side check before sending (server enforces real cap +
+    // type via class-validator). 5MB matches the multer config.
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error(t("avatarTooLarge") ?? "Imagem muito grande (máx. 5MB).");
+      return;
+    }
+    if (!/^image\/(png|jpe?g|webp)$/i.test(file.type)) {
+      toast.error(
+        t("avatarBadType") ?? "Formato não suportado. Use PNG, JPG ou WEBP.",
+      );
+      return;
+    }
+    setAvatarUploadingId(client.id);
+    try {
+      const res = await clientsService.uploadAvatar(client.id, file);
+      if (res.success && res.data) {
+        const updated = res.data;
+        setClients((prev) =>
+          prev.map((c) => (c.id === updated.id ? updated : c)),
+        );
+        toast.success(t("avatarUpdated") ?? "Foto atualizada!");
+      } else {
+        toast.error(
+          res.error?.message ?? t("avatarUploadError") ?? "Falha no envio.",
+        );
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : t("avatarUploadError") ?? "Falha no envio.",
+      );
+    } finally {
+      setAvatarUploadingId(null);
     }
   };
 
@@ -179,17 +237,52 @@ export default function ClientesPage() {
               return (
                 <li key={c.id} className={cn(!c.is_active && "opacity-50")}>
                   <div className="flex items-center gap-3 px-4 py-3">
-                    <button
-                      onClick={() => toggleExpand(c)}
-                      aria-label={c.name}
-                      className="shrink-0 rounded-full focus:outline-none focus:ring-2 focus:ring-primary/40"
+                    {/* Avatar doubles as a file-picker. Click → open
+                        the system file dialog; the camera icon hover
+                        overlay + tooltip make the affordance obvious.
+                        Hover styles stay on touch devices too (active:
+                        also fires on tap, so the overlay flashes when
+                        tapped). */}
+                    <label
+                      htmlFor={`avatar-input-${c.id}`}
+                      className="group relative shrink-0 cursor-pointer rounded-full focus-within:ring-2 focus-within:ring-primary/40"
+                      title={t("uploadAvatar") ?? "Trocar foto"}
                     >
                       <ClientAvatar
                         name={c.name}
                         photoUrl={c.avatar_url}
                         size="md"
                       />
-                    </button>
+                      {/* Hover/upload overlay */}
+                      <span
+                        className={cn(
+                          "absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white transition-opacity",
+                          avatarUploadingId === c.id
+                            ? "opacity-100"
+                            : "opacity-0 group-hover:opacity-100",
+                        )}
+                      >
+                        {avatarUploadingId === c.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Camera className="h-4 w-4" />
+                        )}
+                      </span>
+                      <input
+                        id={`avatar-input-${c.id}`}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="sr-only"
+                        disabled={avatarUploadingId === c.id}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleAvatarUpload(c, file);
+                          // Reset value so re-uploading the SAME file
+                          // still triggers onChange.
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
 
                     <button
                       onClick={() => toggleExpand(c)}

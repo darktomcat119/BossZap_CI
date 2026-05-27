@@ -108,6 +108,39 @@ export class MediaService {
   }
 
   /**
+   * Web/CRM-driven variant of processAndStoreImage. Takes a raw buffer
+   * (from a multipart upload) instead of fetching from WhatsApp,
+   * applies the same resize + S3 pipeline, and returns the bare S3
+   * key. Used by the CRM "upload photo" button for clients that
+   * Janete hasn't WhatsApp'd yet.
+   */
+  async uploadAndStoreImage(
+    buffer: Buffer,
+    subscriberId: string,
+    purpose: string,
+  ): Promise<string> {
+    this.logger.log(
+      `Uploading image (${buffer.length} bytes) for ${subscriberId} → ${purpose}`,
+    );
+    const resized = await this.resizeImage(buffer, purpose).catch((err) => {
+      this.logger.warn(
+        `Image resize failed (${purpose}): ${
+          err instanceof Error ? err.message : String(err)
+        }. Falling back to original bytes.`,
+      );
+      return buffer;
+    });
+    const key = `subscribers/${subscriberId}/${purpose}/${Date.now()}.jpg`;
+    await this.uploadToS3(resized, key, 'image/jpeg');
+    this.logger.log(
+      `Image stored at key ${key} ` +
+        `(${buffer.length} → ${resized.length} bytes, ` +
+        `${Math.round((1 - resized.length / buffer.length) * 100)}% saved)`,
+    );
+    return key;
+  }
+
+  /**
    * Resize an image buffer to a sensible max dimension for the given
    * purpose, recompress as JPG at quality 82, strip EXIF/metadata.
    * Returns the new buffer. Uses sharp via dynamic import so the

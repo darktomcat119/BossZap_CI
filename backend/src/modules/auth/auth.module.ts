@@ -6,12 +6,15 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Subscriber } from '../../database/entities/subscriber.entity';
 import { AdminUser } from '../../database/entities/admin-user.entity';
 import { Plan } from '../../database/entities/plan.entity';
+import { AccountUser } from '../../database/entities/account-user.entity';
+import { AccountPhone } from '../../database/entities/account-phone.entity';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { AdminAuthController } from './admin-auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { SubscribersModule } from '../subscribers/subscribers.module';
 import { PaymentsModule } from '../payments/payments.module';
+import { WhatsappModule } from '../whatsapp/whatsapp.module';
 
 @Module({
   imports: [
@@ -26,9 +29,12 @@ import { PaymentsModule } from '../payments/payments.module';
         },
       }),
     }),
-    TypeOrmModule.forFeature([Subscriber, AdminUser, Plan]),
+    TypeOrmModule.forFeature([Subscriber, AdminUser, Plan, AccountUser, AccountPhone]),
     SubscribersModule,
     PaymentsModule,
+    // WhatsappModule provides WhatsappService for password-reset link
+    // delivery (no SMTP yet — reset links go out via WhatsApp).
+    WhatsappModule,
   ],
   controllers: [AuthController, AdminAuthController],
   providers: [AuthService, JwtStrategy],

@@ -47,6 +47,7 @@
     "serviceOrders": "Service Orders",
     "catalog": "Products/Services",
     "reports": "Reports",
+    "team": "Team",
     "profile": "Settings",
     "logout": "Log Out",
     "quickActions": {
@@ -69,8 +70,10 @@
     "name": "Full Name",
     "logout": "Log Out",
     "forgotPassword": "Forgot your password?",
-    "forgotInstructions": "To reset your password, message BossZap on WhatsApp from the number you registered with. The bot recognizes you and helps you set a new password in seconds.",
-    "forgotContactWhatsapp": "📱 Message BossZap on WhatsApp",
+    "forgotInstructions": "Enter your account email. We'll send a reset link via WhatsApp to the account's primary number.",
+    "forgotSubmit": "Send link",
+    "forgotSentTitle": "Done!",
+    "forgotSentBody": "If that email is registered, we sent a reset link via WhatsApp to the account's primary number. The link is valid for 1 hour.",
     "createAccount": "Create account",
     "alreadyHaveAccount": "Already have an account?",
     "noAccount": "Don't have an account?",
@@ -264,6 +267,11 @@
     "print": "Print"
   },
   "clients": {
+    "uploadAvatar": "Change photo",
+    "avatarUpdated": "Photo updated!",
+    "avatarTooLarge": "Image too large (max 5MB).",
+    "avatarBadType": "Unsupported format. Use PNG, JPG or WEBP.",
+    "avatarUploadError": "Upload failed. Please try again.",
     "title": "Clients",
     "subtitle": "Your customers and each one's history",
     "addClient": "New Client",
@@ -590,5 +598,79 @@
     "cancelled": "Cancelled",
     "manageSubscription": "Manage subscription",
     "noPayments": "No payments yet."
+  },
+  "team": {
+    "title": "Team & devices",
+    "subtitle": "Manage which phones and which people can access your BossZap account.",
+    "phones": {
+      "title": "Authorized phones",
+      "hint": "Any phone listed here can message BossZap on behalf of this business. Messages from unauthorized phones are treated as new signups.",
+      "empty": "No phones linked yet.",
+      "add": "Add",
+      "addTitle": "Add phone",
+      "addHint": "Pick how this number gets authorized to use your account's bot.",
+      "phoneLabel": "Number (with country/area code, no +)",
+      "labelLabel": "Label (optional)",
+      "modeLabel": "How to authorize?",
+      "modeInvite": "Send WhatsApp invite",
+      "modeInviteHint": "BossZap sends a confirmation message to the invited number. More secure.",
+      "modeDirect": "Activate directly",
+      "modeDirectHint": "I confirm this is my / my team's number. Activates immediately with no extra step.",
+      "primary": "Primary",
+      "pending": "Awaiting confirmation",
+      "remove": "Remove",
+      "confirmRemove": "Remove this phone?",
+      "removed": "Phone removed.",
+      "added": "Phone added.",
+      "inviteSent": "Invite sent via WhatsApp.",
+      "tokenTitle": "✅ Invite sent!",
+      "tokenBody": "The invited number received a BossZap message with the code below. They need to reply CONFIRMAR XXXXXX on our WhatsApp to activate."
+    },
+    "users": {
+      "title": "Dashboard users",
+      "hint": "Each user has their own email/password to access the dashboard. Members can see everything; only owners can manage the team and phones.",
+      "invite": "Invite",
+      "inviteTitle": "Invite user",
+      "inviteHint": "The invitee gets a link to set their own password and access the dashboard.",
+      "emailLabel": "Email",
+      "nameLabel": "Name (optional)",
+      "owner": "Owner",
+      "invited": "Invite pending",
+      "you": "you",
+      "remove": "Remove",
+      "confirmRemove": "Remove this user?",
+      "removed": "User removed.",
+      "linkTitle": "🔗 Invite link created",
+      "linkBody": "Copy the link below and send it to the invitee however you prefer (email, WhatsApp, paper). The link expires in 7 days."
+    },
+    "common": {
+      "cancel": "Cancel",
+      "close": "Close",
+      "copied": "Copied!"
+    }
+  },
+  "resetPassword": {
+    "title": "New password",
+    "subtitle": "Choose a new password to access BossZap.",
+    "missingToken": "Invalid link — token missing.",
+    "tooShort": "Password must be at least 8 characters.",
+    "mismatch": "Passwords don't match.",
+    "passwordLabel": "New password",
+    "placeholder": "Minimum 8 characters",
+    "confirmLabel": "Confirm password",
+    "submit": "Change password",
+    "success": "Password changed! Redirecting to login…"
+  },
+  "inviteAccept": {
+    "title": "Accept invite",
+    "subtitle": "Choose your password to access the BossZap dashboard.",
+    "missingToken": "Invalid invite link.",
+    "tooShort": "Password must be at least 8 characters.",
+    "mismatch": "Passwords don't match.",
+    "passwordLabel": "New password",
+    "passwordPlaceholder": "Minimum 8 characters",
+    "confirmLabel": "Confirm password",
+    "submit": "Activate account",
+    "success": "Setup complete! Please log in."
   }
 }

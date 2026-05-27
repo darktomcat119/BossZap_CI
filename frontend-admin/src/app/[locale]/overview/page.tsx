@@ -33,17 +33,17 @@ const extract = <T,>(res: any): T => (res?.data !== undefined ? res.data : res);
 function CardSkeleton() {
   return (
     <div className="card-interactive flex items-center gap-md animate-pulse">
-      <div className="w-12 h-12 rounded-card bg-gray-200" />
+      <div className="w-12 h-12 rounded-card bg-border" />
       <div className="flex-1 space-y-2">
-        <div className="h-3 w-24 bg-gray-200 rounded" />
-        <div className="h-5 w-16 bg-gray-200 rounded" />
+        <div className="h-3 w-24 bg-border rounded" />
+        <div className="h-5 w-16 bg-border rounded" />
       </div>
     </div>
   );
 }
 
 function ChartSkeleton() {
-  return <div className="h-[300px] bg-gray-100 rounded animate-pulse" />;
+  return <div className="h-[300px] bg-surface-elev rounded animate-pulse" />;
 }
 
 /* ── Page ── */
@@ -85,7 +85,7 @@ export default function OverviewPage() {
   if (error) {
     return (
       <div className="p-md lg:p-xl flex flex-col items-center justify-center gap-md min-h-[50vh]">
-        <p className="text-body text-red-600">{error}</p>
+        <p className="text-body text-danger">{error}</p>
         <button
           onClick={fetchData}
           className="flex items-center gap-xs px-4 py-2 rounded-button bg-primary text-white text-body font-medium hover:bg-primary/90 transition-colors"

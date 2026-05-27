@@ -216,4 +216,104 @@ export class AdminHealthService {
     if (hours > 0) return `${hours}h ${mins}m`;
     return `${mins}m`;
   }
+
+  /**
+   * Read-only snapshot of what's currently configured in the
+   * environment + key product flags. Janete's May 2026 ask: admin
+   * needs visibility into "is Stripe in test or live mode? is Sentry
+   * wired? what bucket are we using?" without me SSH'ing in to
+   * inspect the `.env`. Secrets themselves are NEVER returned — only
+   * a presence flag and a non-sensitive prefix (e.g. `sk_test_…`).
+   */
+  getSystemInfo(): {
+    integrations: Array<{
+      key: string;
+      label: string;
+      configured: boolean;
+      mode?: 'test' | 'live' | null;
+      detail?: string | null;
+    }>;
+    runtime: {
+      node_env: string;
+      app_url: string | null;
+      admin_url: string | null;
+      landing_url: string | null;
+      domain: string | null;
+      default_language: string | null;
+    };
+    flags: {
+      reminders_enabled: boolean;
+    };
+  } {
+    const env = process.env;
+
+    // Stripe mode: detect from the secret key prefix without leaking
+    // any of it. sk_live_… → live; sk_test_… → test; anything else
+    // → unknown.
+    let stripeMode: 'test' | 'live' | null = null;
+    const stripeKey = env.STRIPE_SECRET_KEY ?? '';
+    if (stripeKey.startsWith('sk_live_')) stripeMode = 'live';
+    else if (stripeKey.startsWith('sk_test_')) stripeMode = 'test';
+
+    return {
+      integrations: [
+        {
+          key: 'database',
+          label: 'PostgreSQL',
+          configured: !!env.DATABASE_URL || !!env.POSTGRES_USER,
+          detail: env.POSTGRES_DB ?? null,
+        },
+        {
+          key: 'redis',
+          label: 'Redis (BullMQ)',
+          configured: !!env.REDIS_URL,
+          detail: env.REDIS_URL?.replace(/(redis:\/\/)([^@]+@)?([^:/]+).*/, '$1$3') ?? null,
+        },
+        {
+          key: 'whatsapp',
+          label: 'WhatsApp Cloud API',
+          configured: !!env.WABA_ACCESS_TOKEN && !!env.WABA_PHONE_NUMBER_ID,
+          detail: env.WABA_PHONE_NUMBER_ID ? `Phone ID: ${env.WABA_PHONE_NUMBER_ID}` : null,
+        },
+        {
+          key: 'openai',
+          label: 'OpenAI',
+          configured: !!env.OPENAI_API_KEY,
+          detail: env.OPENAI_API_KEY
+            ? `${env.OPENAI_API_KEY.slice(0, 7)}…${env.OPENAI_API_KEY.slice(-4)}`
+            : null,
+        },
+        {
+          key: 's3',
+          label: 'AWS S3',
+          configured: !!env.AWS_ACCESS_KEY_ID && !!env.AWS_S3_BUCKET,
+          detail: env.AWS_S3_BUCKET ? `${env.AWS_S3_BUCKET} (${env.AWS_REGION ?? 'sa-east-1'})` : null,
+        },
+        {
+          key: 'stripe',
+          label: 'Stripe',
+          configured: !!env.STRIPE_SECRET_KEY,
+          mode: stripeMode,
+          detail: !!env.STRIPE_WEBHOOK_SECRET ? 'Webhook secret set' : 'Webhook secret MISSING',
+        },
+        {
+          key: 'sentry',
+          label: 'Sentry',
+          configured: !!env.SENTRY_DSN,
+          detail: env.SENTRY_DSN ? 'DSN set' : 'DSN missing — errors not reported',
+        },
+      ],
+      runtime: {
+        node_env: env.NODE_ENV ?? 'unknown',
+        app_url: env.APP_URL ?? null,
+        admin_url: env.ADMIN_URL ?? null,
+        landing_url: env.LANDING_URL ?? null,
+        domain: env.DOMAIN ?? null,
+        default_language: env.DEFAULT_LANGUAGE ?? null,
+      },
+      flags: {
+        reminders_enabled: env.REMINDERS_ENABLED === 'true',
+      },
+    };
+  }
 }

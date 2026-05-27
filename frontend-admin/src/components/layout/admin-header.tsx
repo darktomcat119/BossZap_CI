@@ -81,7 +81,7 @@ export function AdminHeader({ unreadCount = 0, onMobileMenuClick }: AdminHeaderP
       >
         <Bell className="w-5 h-5 text-text-secondary" />
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-semibold">
+          <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-danger text-white text-[10px] font-semibold">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}

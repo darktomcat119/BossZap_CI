@@ -14,6 +14,7 @@ import {
   Package,
   BarChart3,
   User,
+  UsersRound,
   X,
   LogOut,
   PanelLeftClose,
@@ -38,6 +39,7 @@ const navItems: NavItem[] = [
   { href: "/ordens", labelKey: "serviceOrders", icon: Wrench },
   { href: "/catalog", labelKey: "catalog", icon: Package },
   { href: "/relatorios", labelKey: "reports", icon: BarChart3 },
+  { href: "/equipe", labelKey: "team", icon: UsersRound },
   { href: "/profile", labelKey: "profile", icon: User },
 ];
 

@@ -18,6 +18,7 @@ import {
   HsmTemplate,
   ConversationHistory,
   AdminUser,
+  AccountUser,
 } from '../../database/entities';
 import { AdminSubscribersController } from './admin-subscribers.controller';
 import { AdminSubscribersService } from './admin-subscribers.service';
@@ -46,6 +47,7 @@ import { WhatsappModule } from '../whatsapp/whatsapp.module';
       HsmTemplate,
       ConversationHistory,
       AdminUser,
+      AccountUser,
     ]),
     BullModule.registerQueue(
       { name: QUEUE_NAMES.WHATSAPP_INBOUND },

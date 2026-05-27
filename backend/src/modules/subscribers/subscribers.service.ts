@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Subscriber } from '../../database/entities/subscriber.entity';
+import { AccountPhone } from '../../database/entities/account-phone.entity';
 
 /**
  * Canonical form for any phone we store: E.164 digits only, with
@@ -48,10 +49,40 @@ export class SubscribersService {
   constructor(
     @InjectRepository(Subscriber)
     private readonly subscriberRepo: Repository<Subscriber>,
+    @InjectRepository(AccountPhone)
+    private readonly accountPhoneRepo: Repository<AccountPhone>,
   ) {}
 
+  /**
+   * Resolve a phone (in any form WhatsApp/users might send it) to the
+   * subscriber that owns it. With multi-phone, an account can have up
+   * to N phones; this query asks `account_phones` first (the source of
+   * truth post-May 2026) and falls back to `subscribers.phone` so a
+   * fresh deploy where the migration backfill hasn't run yet still
+   * works.
+   */
   async findByPhone(phone: string): Promise<Subscriber | null> {
+    const variants = phoneLookupVariants(phone);
+
+    // Active phones only — `pending` invites haven't been confirmed
+    // and must NOT be treated as authorized.
+    const accountPhone = await this.accountPhoneRepo.findOne({
+      where: { phone: In(variants), status: 'active' },
+    });
+    if (accountPhone) {
+      return this.subscriberRepo.findOne({
+        where: { id: accountPhone.subscriber_id },
+      });
+    }
+
     return this.subscriberRepo.findOne({
+      where: { phone: In(variants) },
+    });
+  }
+
+  /** Find any account_phone entry (including pending) for invite-confirm flow. */
+  async findAccountPhone(phone: string): Promise<AccountPhone | null> {
+    return this.accountPhoneRepo.findOne({
       where: { phone: In(phoneLookupVariants(phone)) },
     });
   }
@@ -80,7 +111,30 @@ export class SubscribersService {
       ? { ...data, phone: normalizePhone(data.phone) }
       : data;
     const subscriber = this.subscriberRepo.create(normalized);
-    return this.subscriberRepo.save(subscriber);
+    const saved = await this.subscriberRepo.save(subscriber);
+
+    // Multi-user: also seed the primary phone in account_phones so the
+    // bot's resolver finds it. Guarded by NOT EXISTS in case a parallel
+    // path (auth.registerSubscriber) already created the row.
+    if (saved.phone) {
+      const existing = await this.accountPhoneRepo.findOne({
+        where: { phone: saved.phone },
+      });
+      if (!existing) {
+        await this.accountPhoneRepo.save(
+          this.accountPhoneRepo.create({
+            subscriber_id: saved.id,
+            phone: saved.phone,
+            label: 'Principal',
+            is_primary: true,
+            status: 'active',
+            activated_at: new Date(),
+          }),
+        );
+      }
+    }
+
+    return saved;
   }
 
   async update(id: string, data: Partial<Subscriber>): Promise<Subscriber> {

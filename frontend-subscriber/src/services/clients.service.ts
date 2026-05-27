@@ -39,4 +39,18 @@ export const clientsService = {
   async remove(id: string): Promise<void> {
     await api.delete(`/clients/${id}`);
   },
+
+  /**
+   * Upload a client photo from the CRM. Server resizes to 512×512 +
+   * mozjpeg q82 before storing in S3. Returns the client with the
+   * freshly-signed avatar_url so the UI can update immediately.
+   *
+   * Complements the WhatsApp-driven flow (CLIENT_PHOTO_SET intent):
+   * Janete can now set photos for clients she's never WhatsApp'd.
+   */
+  async uploadAvatar(id: string, file: File): Promise<ApiResponse<Client>> {
+    const formData = new FormData();
+    formData.append('photo', file);
+    return api.post<Client>(`/clients/${id}/avatar`, formData);
+  },
 };

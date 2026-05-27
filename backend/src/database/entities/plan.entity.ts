@@ -28,6 +28,12 @@ export class Plan {
   @Column({ type: 'int', default: 7 })
   trial_days: number;
 
+  @Column({ type: 'int', default: 1 })
+  max_phones_per_account: number;
+
+  @Column({ type: 'int', default: 1 })
+  max_users_per_account: number;
+
   @Column({ type: 'varchar', length: 255, nullable: true })
   stripe_price_id: string | null;
 

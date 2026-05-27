@@ -9,23 +9,31 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        // Synced with frontend-subscriber's palette (May 2026 redesign):
+        // deeper emerald + warm neutrals. Keeps the admin visually
+        // consistent with the subscriber app Janete sees every day.
+        // Spacing scale + typography stay unchanged — dozens of admin
+        // pages reference those tokens.
         primary: {
-          DEFAULT: '#00D4AA',
-          dark: '#00B894',
+          DEFAULT: '#0F9B6E',       // deep emerald
+          dark: '#0B7C58',
+          light: '#D1F4E5',
         },
         secondary: {
           DEFAULT: '#6C5CE7',
         },
-        background: '#F8F9FA',
+        accent: '#F59E0B',          // warm amber
+        background: '#FAFAF9',      // warm off-white
         surface: '#FFFFFF',
-        'text-primary': '#2D3436',
-        'text-secondary': '#636E72',
-        'text-muted': '#B2BEC3',
-        success: '#00B894',
-        warning: '#FDCB6E',
-        danger: '#E17055',
-        info: '#0984E3',
-        border: '#DFE6E9',
+        'surface-elev': '#F8FAFC',
+        'text-primary': '#0F172A',  // slate-900
+        'text-secondary': '#475569', // slate-600
+        'text-muted': '#94A3B8',    // slate-400
+        success: '#059669',
+        warning: '#D97706',
+        danger: '#DC2626',
+        info: '#0369A1',
+        border: '#E7E5E4',
       },
       fontFamily: {
         sans: ['Inter', 'SF Pro Display', 'system-ui', 'sans-serif'],

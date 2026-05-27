@@ -27,10 +27,10 @@ const extract = (res: any) => res?.data ?? res;
 function CardSkeleton() {
   return (
     <div className="bg-surface rounded-card border border-border p-md flex items-center gap-md animate-pulse">
-      <div className="w-12 h-12 rounded-button bg-gray-200" />
+      <div className="w-12 h-12 rounded-button bg-border" />
       <div className="space-y-2">
-        <div className="h-3 w-20 bg-gray-200 rounded" />
-        <div className="h-5 w-16 bg-gray-200 rounded" />
+        <div className="h-3 w-20 bg-border rounded" />
+        <div className="h-5 w-16 bg-border rounded" />
       </div>
     </div>
   );
@@ -40,7 +40,7 @@ function TableSkeleton() {
   return (
     <div className="space-y-2 animate-pulse p-md">
       {Array.from({ length: 5 }).map((_, i) => (
-        <div key={i} className="h-8 bg-gray-100 rounded" />
+        <div key={i} className="h-8 bg-surface-elev rounded" />
       ))}
     </div>
   );
@@ -100,7 +100,7 @@ export default function MetricsPage() {
   if (error) {
     return (
       <div className="p-md lg:p-lg flex flex-col items-center justify-center gap-md min-h-[50vh]">
-        <p className="text-body text-red-600">{error}</p>
+        <p className="text-body text-danger">{error}</p>
         <button
           onClick={fetchData}
           className="flex items-center gap-xs px-4 py-2 rounded-button bg-primary text-white text-body font-medium hover:bg-primary/90 transition-colors"
@@ -114,9 +114,9 @@ export default function MetricsPage() {
 
   const stats = overview
     ? [
-        { label: t('totalMessages'), value: formatNumberBR(totalMessages), icon: MessageSquare, color: 'text-blue-600 bg-blue-50' },
+        { label: t('totalMessages'), value: formatNumberBR(totalMessages), icon: MessageSquare, color: 'text-info bg-info/5' },
         { label: t('totalAiCalls'), value: formatNumberBR(totalAiCalls), icon: Cpu, color: 'text-purple-600 bg-purple-50' },
-        { label: t('totalPdfs'), value: formatNumberBR(totalBudgets), icon: FileText, color: 'text-amber-600 bg-amber-50' },
+        { label: t('totalPdfs'), value: formatNumberBR(totalBudgets), icon: FileText, color: 'text-warning bg-warning/5' },
       ]
     : [];
 
@@ -151,7 +151,7 @@ export default function MetricsPage() {
         <div className="bg-surface rounded-card border border-border p-md">
           <h2 className="text-h4 font-semibold text-text-primary mb-md">{t('usageTrend')}</h2>
           {loading ? (
-            <div className="h-[300px] bg-gray-100 rounded animate-pulse" />
+            <div className="h-[300px] bg-surface-elev rounded animate-pulse" />
           ) : (
             <ResponsiveContainer width="100%" height={300}>
               <AreaChart data={usageData} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
@@ -216,8 +216,8 @@ export default function MetricsPage() {
             <div className="space-y-md">
               {[
                 { label: t('openaiCost'), value: costs.openai, color: 'bg-purple-500' },
-                { label: t('storageCost'), value: costs.storage, color: 'bg-blue-500' },
-                { label: t('whatsappCost'), value: costs.whatsapp, color: 'bg-green-500' },
+                { label: t('storageCost'), value: costs.storage, color: 'bg-info/50' },
+                { label: t('whatsappCost'), value: costs.whatsapp, color: 'bg-success' },
               ].map((item) => (
                 <div key={item.label}>
                   <div className="flex justify-between text-body mb-xs">

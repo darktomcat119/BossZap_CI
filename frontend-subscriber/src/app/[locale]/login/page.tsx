@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import Image from 'next/image';
-import { Globe, Eye, EyeOff, Loader2, Mail, Lock } from 'lucide-react';
+import { Globe, Eye, EyeOff, Loader2, Mail, Lock, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
+import { authService } from '@/services/auth.service';
 import { Link, useRouter, usePathname } from '@/i18n/routing';
 import { ParticleCanvas } from '@/components/shared/particle-canvas';
 import { cn } from '@/lib/utils';
@@ -187,48 +188,122 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* Forgot-password modal.
-          Until the full reset-via-WhatsApp flow ships (it requires a
-          token table + WhatsApp delivery endpoint), the honest path
-          is: tell the user to message the bot from the WhatsApp
-          number they registered with — the bot recognizes them and
-          will set a new password via the support flow. Janete's
-          complaint (May 21): the button existed but did nothing. */}
       {forgotOpen && (
-        <>
-          <div
-            className="fixed inset-0 z-40 bg-black/70"
-            onClick={() => setForgotOpen(false)}
-            aria-hidden
-          />
-          <div className="fixed inset-0 z-50 flex items-end justify-center p-4 md:items-center">
-            <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0e1422] p-6 text-white shadow-2xl">
+        <ForgotPasswordModal
+          onClose={() => setForgotOpen(false)}
+          initialEmail={email}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Real forgot-password flow (replaces the prior "go talk to support on
+ * WhatsApp" placeholder). The user types their dashboard email; we
+ * call POST /auth/forgot-password and ALWAYS show the same success
+ * screen — the backend never tells us whether the email actually
+ * exists (anti-enumeration), so neither does the UI.
+ *
+ * Delivery is via WhatsApp message to the account's primary phone —
+ * SMTP isn't wired yet. Owners get the link directly; members get it
+ * forwarded by their owner.
+ */
+function ForgotPasswordModal({
+  onClose,
+  initialEmail,
+}: {
+  onClose: () => void;
+  initialEmail: string;
+}) {
+  const t = useTranslations('auth');
+  const tCommon = useTranslations('common');
+  const [email, setEmail] = useState(initialEmail);
+  const [submitting, setSubmitting] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      await authService.forgotPassword(email.trim());
+    } finally {
+      setSubmitting(false);
+      setSent(true);
+    }
+  };
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 z-40 bg-black/70"
+        onClick={onClose}
+        aria-hidden
+      />
+      <div className="fixed inset-0 z-50 flex items-end justify-center p-4 md:items-center">
+        <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0e1422] p-6 text-white shadow-2xl">
+          {sent ? (
+            <>
+              <h2 className="flex items-center gap-2 text-lg font-semibold">
+                <CheckCircle2 className="h-5 w-5 text-primary" />
+                {t('forgotSentTitle') ?? 'Pronto!'}
+              </h2>
+              <p className="mt-3 text-sm text-white/70">
+                {t('forgotSentBody') ??
+                  'Se este e-mail estiver cadastrado, enviamos um link de recuperação por WhatsApp pro número principal da conta. O link vale por 1 hora.'}
+              </p>
+              <button
+                type="button"
+                onClick={onClose}
+                className="mt-5 w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white hover:bg-primary/90"
+              >
+                {tCommon('close')}
+              </button>
+            </>
+          ) : (
+            <form onSubmit={submit}>
               <h2 className="flex items-center gap-2 text-lg font-semibold">
                 <Lock className="h-5 w-5 text-primary" />
                 {t('forgotPassword')}
               </h2>
               <p className="mt-3 text-sm text-white/70">
-                {t('forgotInstructions')}
+                {t('forgotInstructions') ??
+                  'Digite o e-mail da sua conta. Vamos enviar um link de recuperação pelo WhatsApp pro número principal cadastrado.'}
               </p>
-              <a
-                href="https://wa.me/5567992117522?text=Quero%20redefinir%20minha%20senha"
-                target="_blank"
-                rel="noreferrer"
-                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary/90"
+              <label className="mt-5 block text-xs font-medium text-white/60 mb-1.5">
+                {t('email') ?? 'E-mail'}
+              </label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/40" />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  autoFocus
+                  placeholder="voce@exemplo.com"
+                  className="w-full rounded-xl border border-white/10 bg-white/5 pl-10 pr-3 py-2.5 text-sm text-white placeholder:text-white/30 focus:border-primary/60 focus:outline-none focus:ring-1 focus:ring-primary/40"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={submitting || !email.trim()}
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-50"
               >
-                {t('forgotContactWhatsapp')}
-              </a>
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {t('forgotSubmit') ?? 'Enviar link'}
+              </button>
               <button
                 type="button"
-                onClick={() => setForgotOpen(false)}
+                onClick={onClose}
                 className="mt-3 w-full rounded-xl border border-white/15 px-4 py-3 text-sm font-medium text-white/70 hover:bg-white/5"
               >
-                {tCommon('close')}
+                {tCommon('cancel')}
               </button>
-            </div>
-          </div>
-        </>
-      )}
-    </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </>
   );
 }

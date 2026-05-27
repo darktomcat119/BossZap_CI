@@ -12,3 +12,5 @@ export { UsageTracking } from './usage-tracking.entity';
 export { AdminUser } from './admin-user.entity';
 export { HsmTemplate } from './hsm-template.entity';
 export { AuditLog } from './audit-log.entity';
+export { AccountPhone } from './account-phone.entity';
+export { AccountUser } from './account-user.entity';

@@ -7,10 +7,14 @@ import { BudgetService } from './budget.service';
 import { PdfGeneratorService } from './pdf-generator.service';
 import { BudgetController } from './budget.controller';
 import { PublicBudgetController } from './public-budget.controller';
+import { WebsocketModule } from '../websocket/websocket.module';
 
 @Module({
+  // WebsocketModule provides EventsGateway so BudgetService can emit
+  // 'budget:created' after every budget save.
   imports: [
     TypeOrmModule.forFeature([Budget, Subscriber, DocumentStatusLog]),
+    WebsocketModule,
   ],
   controllers: [BudgetController, PublicBudgetController],
   providers: [BudgetService, PdfGeneratorService],

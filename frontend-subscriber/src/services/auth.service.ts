@@ -50,4 +50,23 @@ export const authService = {
   async getProfile(): Promise<ApiResponse<SubscriberProfile>> {
     return api.get<SubscriberProfile>('/auth/profile');
   },
+
+  /**
+   * Request a password reset link. Always resolves successfully —
+   * the backend never tells us whether the email exists.
+   */
+  async forgotPassword(email: string): Promise<ApiResponse<{ success: true }>> {
+    return api.post<{ success: true }>('/auth/forgot-password', { email });
+  },
+
+  /** Consume a reset token and set a new password. */
+  async resetPassword(
+    token: string,
+    newPassword: string,
+  ): Promise<ApiResponse<{ email: string }>> {
+    return api.post<{ email: string }>('/auth/reset-password', {
+      token,
+      new_password: newPassword,
+    });
+  },
 };

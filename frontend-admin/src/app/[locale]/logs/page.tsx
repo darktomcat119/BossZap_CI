@@ -13,21 +13,21 @@ const extract = (res: any) => res?.data ?? res;
 const PAGE_SIZE = 20;
 
 const actionColors: Record<string, string> = {
-  created: 'bg-green-100 text-green-700',
-  updated: 'bg-blue-100 text-blue-700',
-  deleted: 'bg-red-100 text-red-700',
+  created: 'bg-success/10 text-success',
+  updated: 'bg-info/10 text-info',
+  deleted: 'bg-danger/10 text-danger',
   login: 'bg-purple-100 text-purple-700',
-  export: 'bg-amber-100 text-amber-700',
-  subscriber_activated: 'bg-green-100 text-green-700',
-  subscriber_suspended: 'bg-amber-100 text-amber-700',
-  subscriber_deactivated: 'bg-red-100 text-red-700',
+  export: 'bg-warning/10 text-warning',
+  subscriber_activated: 'bg-success/10 text-success',
+  subscriber_suspended: 'bg-warning/10 text-warning',
+  subscriber_deactivated: 'bg-danger/10 text-danger',
 };
 
 function TableSkeleton() {
   return (
     <div className="space-y-2 animate-pulse p-md">
       {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="h-10 bg-gray-100 rounded" />
+        <div key={i} className="h-10 bg-surface-elev rounded" />
       ))}
     </div>
   );
@@ -120,7 +120,7 @@ export default function LogsPage() {
   if (error) {
     return (
       <div className="p-md lg:p-lg flex flex-col items-center justify-center gap-md min-h-[50vh]">
-        <p className="text-body text-red-600">{error}</p>
+        <p className="text-body text-danger">{error}</p>
         <button
           onClick={fetchData}
           className="flex items-center gap-xs px-4 py-2 rounded-button bg-primary text-white text-body font-medium hover:bg-primary/90 transition-colors"
@@ -216,7 +216,7 @@ export default function LogsPage() {
                       </td>
                       <td className="px-md py-sm text-text-primary">{getSubscriberName(log)}</td>
                       <td className="px-md py-sm">
-                        <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', actionColors[log.action] ?? 'bg-gray-100 text-gray-600')}>
+                        <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', actionColors[log.action] ?? 'bg-surface-elev text-text-muted')}>
                           {formatAuditAction(log.action)}
                         </span>
                       </td>
@@ -252,7 +252,7 @@ export default function LogsPage() {
                   className="p-md space-y-xs cursor-pointer active:bg-background transition-colors"
                 >
                   <div className="flex items-center justify-between">
-                    <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', actionColors[log.action] ?? 'bg-gray-100 text-gray-600')}>
+                    <span className={cn('px-2 py-0.5 rounded-full text-caption font-medium', actionColors[log.action] ?? 'bg-surface-elev text-text-muted')}>
                       {formatAuditAction(log.action)}
                     </span>
                     <span className="text-caption text-text-secondary">

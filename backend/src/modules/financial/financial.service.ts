@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { FinancialRecord } from '../../database/entities/financial-record.entity';
 import { CreateFinancialRecordDto } from './dto/create-financial-record.dto';
 import { UpdateFinancialRecordDto } from './dto/update-financial-record.dto';
+import { EventsGateway } from '../websocket/events.gateway';
 
 export interface FinancialFilters {
   type?: 'income' | 'expense';
@@ -47,6 +48,7 @@ export class FinancialService {
   constructor(
     @InjectRepository(FinancialRecord)
     private readonly financialRepo: Repository<FinancialRecord>,
+    private readonly events: EventsGateway,
   ) {}
 
   async createRecord(
@@ -63,7 +65,15 @@ export class FinancialService {
       record_date: data.record_date,
     });
 
-    return this.financialRepo.save(record);
+    const saved = await this.financialRepo.save(record);
+    // Live update for any open dashboard / notifications bell. Failure
+    // here must not break the create — wrap in try/catch.
+    try {
+      this.events.emitFinancialCreated(subscriberId, saved);
+    } catch {
+      /* websocket optional, ignore */
+    }
+    return saved;
   }
 
   /**

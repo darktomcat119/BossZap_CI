@@ -3,39 +3,50 @@
 @tailwind utilities;
 
 @layer base {
+  /* Synced with frontend-subscriber/globals.css (May 2026 redesign).
+     Same emerald/warm-neutral palette so the admin Janete logs into
+     feels like a continuation of the subscriber app, not a different
+     product. */
   :root {
-    --primary: #00D4AA;
-    --primary-dark: #00B894;
+    --primary: #0F9B6E;
+    --primary-dark: #0B7C58;
+    --primary-light: #D1F4E5;
     --secondary: #6C5CE7;
-    --background: #F8F9FA;
+    --accent: #F59E0B;
+    --background: #FAFAF9;
     --surface: #FFFFFF;
-    --text-primary: #2D3436;
-    --text-secondary: #636E72;
-    --text-muted: #B2BEC3;
-    --success: #00B894;
-    --warning: #FDCB6E;
-    --danger: #E17055;
-    --info: #0984E3;
-    --border: #DFE6E9;
+    --surface-elev: #F8FAFC;
+    --text-primary: #0F172A;
+    --text-secondary: #475569;
+    --text-muted: #94A3B8;
+    --success: #059669;
+    --warning: #D97706;
+    --danger: #DC2626;
+    --info: #0369A1;
+    --border: #E7E5E4;
 
     --sidebar-width: 260px;
     --header-height: 56px;
   }
 
+  /* Dark mode tokens — ready for a future implementation flip. */
   .dark {
-    --primary: #00D4AA;
-    --primary-dark: #00B894;
+    --primary: #10A375;
+    --primary-dark: #0B7C58;
+    --primary-light: #113829;
     --secondary: #6C5CE7;
-    --background: #1A1A2E;
-    --surface: #16213E;
-    --text-primary: #EAEAEA;
-    --text-secondary: #B2BEC3;
-    --text-muted: #636E72;
-    --success: #00B894;
-    --warning: #FDCB6E;
-    --danger: #E17055;
-    --info: #0984E3;
-    --border: #2D3436;
+    --accent: #FBBF24;
+    --background: #0B1120;
+    --surface: #111827;
+    --surface-elev: #17202E;
+    --text-primary: #F8FAFC;
+    --text-secondary: #94A3B8;
+    --text-muted: #64748B;
+    --success: #059669;
+    --warning: #F59E0B;
+    --danger: #EF4444;
+    --info: #38BDF8;
+    --border: #1E293B;
   }
 
   * {
@@ -50,8 +61,24 @@
   }
 
   body {
-    @apply bg-background text-text-primary font-sans;
+    @apply bg-background text-text-primary font-sans antialiased;
     min-height: 100dvh;
+    /* Inter character-variant features for cleaner glyphs at small
+       sizes — matches the subscriber app's typography polish. */
+    font-feature-settings: 'cv11', 'ss01', 'cv01', 'cv02', 'cv05';
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Safety net: any right-aligned number cell gets tabular-nums by
+     default so currency / count columns stay aligned. */
+  td.text-right,
+  th.text-right {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Tighten header tracking for the Linear/Stripe feel. */
+  h1, h2, h3 {
+    letter-spacing: -0.01em;
   }
 }
 
