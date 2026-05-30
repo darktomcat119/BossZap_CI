@@ -609,7 +609,12 @@
     "pixTypeRandom": "Random key",
     "selectOption": "Select…",
     "bankName": "Primary bank",
-    "bankPlaceholder": "e.g. Nubank, Itaú, Banco do Brasil"
+    "bankPlaceholder": "e.g. Nubank, Itaú, Banco do Brasil",
+    "brandingSection": "Branding",
+    "brandingHint": "Brand color used on quotes (Total Geral box and accents). Leave empty to use the default.",
+    "brandColor": "Brand color",
+    "resetToDefault": "Reset to default",
+    "preview": "Preview"
   },
   "team": {
     "title": "Team & devices",

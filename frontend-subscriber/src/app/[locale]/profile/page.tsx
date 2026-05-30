@@ -119,6 +119,9 @@ export default function ProfilePage() {
   const [pixKeyType, setPixKeyType] = useState<'cpf' | 'cnpj' | 'phone' | 'email' | 'random' | ''>('');
   const [bankName, setBankName] = useState('');
   const [cnpj, setCnpj] = useState('');
+  // Brand color (Janete May 26 ask). Empty string = "use default" so
+  // the user can clear back to the legacy orange.
+  const [primaryColor, setPrimaryColor] = useState('');
 
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -196,6 +199,7 @@ export default function ProfilePage() {
     setPixKeyType((user.pix_key_type ?? '') as typeof pixKeyType);
     setBankName(user.bank_name ?? '');
     setCnpj(user.cnpj ?? '');
+    setPrimaryColor(user.primary_color ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
@@ -267,6 +271,11 @@ export default function ProfilePage() {
     // pix_key_type is constrained — only include when set so we don't
     // send an empty string that the DTO would reject.
     if (pixKeyType) payload.pix_key_type = pixKeyType;
+    // primary_color must be valid hex if sent — only include when the
+    // user actually picked one. Empty string means "use the default".
+    if (primaryColor && /^#([A-Fa-f0-9]{3}|[A-Fa-f0-9]{6})$/.test(primaryColor)) {
+      payload.primary_color = primaryColor;
+    }
 
     try {
       const res = await profileService.updateProfile(payload);
@@ -280,7 +289,7 @@ export default function ProfilePage() {
     } finally {
       setSaving(false);
     }
-  }, [businessName, ownerName, email, address, language, pixKey, pixKeyType, bankName, cnpj]);
+  }, [businessName, ownerName, email, address, language, pixKey, pixKeyType, bankName, cnpj, primaryColor]);
 
   // ── Loading state ────────────────────────────────────────
   if (loading) {
@@ -474,6 +483,68 @@ export default function ProfilePage() {
                     placeholder={t('bankPlaceholder') ?? 'Ex.: Nubank, Itaú, Banco do Brasil'}
                     className={INPUT_CLASS}
                   />
+                </div>
+              </div>
+            </div>
+
+            {/* Personalização — brand color used in PDFs (Janete May 26
+                ask: "main report color / PDF color / visual identity").
+                Falls back to the legacy orange when cleared. */}
+            <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
+              <h2 className="text-lg font-semibold text-text-primary">
+                {t('brandingSection') ?? 'Personalização'}
+              </h2>
+              <p className="mt-1 text-sm text-text-secondary">
+                {t('brandingHint') ?? 'Cor principal usada no orçamento (caixa Total Geral e detalhes). Deixe em branco para usar a cor padrão.'}
+              </p>
+              <div className="mt-5 flex flex-wrap items-center gap-4">
+                <div className="flex items-center gap-3">
+                  <input
+                    type="color"
+                    value={primaryColor || '#F89F0E'}
+                    onChange={(e) => setPrimaryColor(e.target.value)}
+                    className="h-10 w-14 cursor-pointer rounded-lg border border-border bg-background p-1"
+                    aria-label={t('brandColor') ?? 'Cor principal'}
+                  />
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-text-secondary">
+                      {t('brandColor') ?? 'Cor principal'}
+                    </span>
+                    <input
+                      type="text"
+                      value={primaryColor}
+                      onChange={(e) => setPrimaryColor(e.target.value)}
+                      placeholder="#F89F0E"
+                      className="w-32 rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm uppercase focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                  </div>
+                </div>
+                {primaryColor && (
+                  <button
+                    type="button"
+                    onClick={() => setPrimaryColor('')}
+                    className="text-xs text-text-secondary underline hover:text-danger"
+                  >
+                    {t('resetToDefault') ?? 'Voltar ao padrão'}
+                  </button>
+                )}
+                {/* Live preview chip */}
+                <div className="ml-auto flex items-center gap-2">
+                  <span className="text-xs text-text-muted">
+                    {t('preview') ?? 'Pré-visualização'}:
+                  </span>
+                  <span
+                    className="inline-flex items-center rounded px-3 py-1.5 text-xs font-semibold text-white"
+                    style={{
+                      backgroundColor:
+                        primaryColor &&
+                        /^#([A-Fa-f0-9]{3}|[A-Fa-f0-9]{6})$/.test(primaryColor)
+                          ? primaryColor
+                          : '#F89F0E',
+                    }}
+                  >
+                    Total Geral
+                  </span>
                 </div>
               </div>
             </div>

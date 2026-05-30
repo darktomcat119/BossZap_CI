@@ -60,6 +60,14 @@ export class Subscriber {
   @Column({ type: 'varchar', length: 100, nullable: true })
   signature_role: string | null;
 
+  // Brand color used in PDFs (Total Geral box + accent strokes) and
+  // — eventually — dashboard accents. NULL means "use the legacy brand
+  // orange" so PDFs for untouched accounts stay byte-identical to
+  // pre-multi-color renders. Subscriber picks a color via Profile to
+  // override.
+  @Column({ type: 'varchar', length: 7, nullable: true })
+  primary_color: string | null;
+
   @Column({ type: 'varchar', length: 20, default: 'onboarding' })
   status: string;
 

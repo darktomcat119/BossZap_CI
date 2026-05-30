@@ -17,7 +17,7 @@ import {
   ApiConsumes,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { IsOptional, IsString, MaxLength, IsIn } from 'class-validator';
+import { IsOptional, IsString, MaxLength, IsIn, Matches } from 'class-validator';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -70,6 +70,15 @@ class UpdateProfileDto {
   @IsString()
   @MaxLength(18)
   cnpj?: string;
+
+  // Brand color (Janete May 26 ask). Validated as #RGB or #RRGGBB so a
+  // bad value can't break the PDF renderer.
+  @IsOptional()
+  @IsString()
+  @Matches(/^#([A-Fa-f0-9]{3}|[A-Fa-f0-9]{6})$/, {
+    message: 'primary_color must be a hex color like #RGB or #RRGGBB',
+  })
+  primary_color?: string;
 }
 
 @ApiTags('Auth - Subscriber')

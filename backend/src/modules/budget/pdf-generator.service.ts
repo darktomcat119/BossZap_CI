@@ -126,8 +126,12 @@ const TRANSLATIONS: Record<string, LabelSet> = {
   },
 };
 
-// Brand palette extracted from the reference layout. Universal across
-// all subscribers — they wanted "padrão visual universal".
+// Brand palette extracted from the reference layout.
+// COLOR_BRAND_ORANGE is the DEFAULT accent used when the subscriber
+// hasn't customized — falls back to the legacy orange so existing
+// PDFs render identically. Subscribers who set a primary_color in
+// their profile get that color in the Total Geral box and accent
+// strokes instead (Janete May 26 ask: "main report color / PDF color").
 const COLOR_BRAND_BLACK = '#1B1B1B';
 const COLOR_BRAND_ORANGE = '#F89F0E';
 const COLOR_MID_GRAY = '#9CA3AF';
@@ -135,6 +139,13 @@ const COLOR_ROW_DIVIDER = '#918F8F';
 const COLOR_CELL_SHADED = '#E9E8E8';
 const COLOR_BODY_TEXT = '#2A2A2A';
 const COLOR_WHITE = '#FFFFFF';
+
+/** Resolve the per-subscriber accent color, with strict-hex guard. */
+function resolveAccent(subscriber: { primary_color?: string | null }): string {
+  const c = subscriber.primary_color;
+  if (c && /^#([A-Fa-f0-9]{3}|[A-Fa-f0-9]{6})$/.test(c)) return c;
+  return COLOR_BRAND_ORANGE;
+}
 
 const PAGE_W = 595; // A4 width in pt
 const PAGE_H = 842; // A4 height in pt
@@ -619,12 +630,14 @@ export class PdfGeneratorService {
       yRight += 18;
     }
 
-    // Orange "Total Geral" box
+    // "Total Geral" box — accent color from subscriber.primary_color
+    // (Janete May 26 ask), falls back to brand orange when unset.
+    const accent = resolveAccent(subscriber);
     const boxY = yRight + 4;
     const boxH = 30;
     doc
       .rect(xRightLabel - 8, boxY, PAGE_W - PAGE_MARGIN - (xRightLabel - 8), boxH)
-      .fill(COLOR_BRAND_ORANGE);
+      .fill(accent);
 
     doc
       .font('Helvetica-BoldOblique')
@@ -715,13 +728,25 @@ export class PdfGeneratorService {
         groupGap;
     }
     if (subscriber.address) {
-      // The address is the last item and may wrap; give it all the room
-      // up to (but not touching) the signature column on the right.
-      const signX = PAGE_W * 0.62;
-      this.drawPinIcon(doc, cursorX, iconY);
-      doc.text(subscriber.address, cursorX + iconSize + iconTextGap, textY, {
-        width: signX - cursorX - iconSize - iconTextGap - 8,
-      });
+      // Janete May 26 ask ("broken address formatting"): the address
+      // used to share a row with phone + email and got compressed off
+      // the page when those were long. Drop it to a NEW LINE below the
+      // contact row so it always gets the full left-to-signature span,
+      // and use lineGap so multi-line addresses don't crash into each
+      // other.
+      const addressX = PAGE_MARGIN;
+      const addressY = textY + 16;
+      const signXForWrap = PAGE_W * 0.62;
+      this.drawPinIcon(doc, addressX, addressY - 6);
+      doc.text(
+        subscriber.address,
+        addressX + iconSize + iconTextGap,
+        addressY,
+        {
+          width: signXForWrap - addressX - iconSize - iconTextGap - 8,
+          lineGap: 1,
+        },
+      );
     }
 
     // Signature: line + name + role on the right

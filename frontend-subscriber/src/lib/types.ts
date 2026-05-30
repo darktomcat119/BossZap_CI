@@ -22,6 +22,9 @@ export interface SubscriberProfile {
   pix_key_type: PixKeyType | null;
   bank_name: string | null;
   cnpj: string | null;
+  // Brand color used in PDFs (Total Geral box + accents). NULL = use
+  // the legacy brand orange.
+  primary_color: string | null;
 }
 
 export interface Plan {
@@ -419,6 +422,7 @@ export interface ProfileUpdate {
   pix_key_type?: PixKeyType;
   bank_name?: string;
   cnpj?: string;
+  primary_color?: string;
 }
 
 // ─── Trial status (for the dashboard banner + limit UX) ──────────────────────

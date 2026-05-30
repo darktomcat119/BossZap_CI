@@ -609,7 +609,12 @@
     "pixTypeRandom": "Clave aleatoria",
     "selectOption": "Seleccionar…",
     "bankName": "Banco principal",
-    "bankPlaceholder": "Ej.: Nubank, Itaú, Banco do Brasil"
+    "bankPlaceholder": "Ej.: Nubank, Itaú, Banco do Brasil",
+    "brandingSection": "Personalización",
+    "brandingHint": "Color principal usado en los presupuestos (caja Total General y detalles). Deja vacío para usar el color por defecto.",
+    "brandColor": "Color principal",
+    "resetToDefault": "Volver al valor por defecto",
+    "preview": "Vista previa"
   },
   "team": {
     "title": "Equipo y dispositivos",
