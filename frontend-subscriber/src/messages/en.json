@@ -597,7 +597,19 @@
     "suspended": "Suspended",
     "cancelled": "Cancelled",
     "manageSubscription": "Manage subscription",
-    "noPayments": "No payments yet."
+    "noPayments": "No payments yet.",
+    "cnpj": "Tax ID (CNPJ)",
+    "cnpjHint": "Optional — appears on quotes for B2B customers.",
+    "financialSection": "Financial",
+    "financialHint": "Your PIX key and bank info appear automatically on quotes so customers can pay.",
+    "pixKey": "PIX key",
+    "pixKeyPlaceholder": "CPF, CNPJ, phone, email or random key",
+    "pixKeyType": "Key type",
+    "pixTypePhone": "Phone",
+    "pixTypeRandom": "Random key",
+    "selectOption": "Select…",
+    "bankName": "Primary bank",
+    "bankPlaceholder": "e.g. Nubank, Itaú, Banco do Brasil"
   },
   "team": {
     "title": "Team & devices",
@@ -660,6 +672,17 @@
     "confirmLabel": "Confirm password",
     "submit": "Change password",
     "success": "Password changed! Redirecting to login…"
+  },
+  "trial": {
+    "trialing": "You're on the free trial — {days, plural, =1 {1 day left} other {{days} days left}}. {pdfUsed}/{pdfLimit} quotes used.",
+    "limitPdf": "You've used all {limit} quotes included in the free trial.",
+    "limitMessage": "You've hit the free trial's message limit.",
+    "limitAi": "You've hit the free trial's AI usage limit.",
+    "limitCta": "Subscribe to a plan to keep generating quotes without limits.",
+    "expiredTitle": "Your free trial has ended",
+    "expiredBody": "Subscribe to a plan to keep using BossZap (quotes, calendar, financials, WhatsApp AI). Starting at R$ 29.90/month.",
+    "subscribe": "Subscribe now",
+    "subscribeNow": "Subscribe now"
   },
   "inviteAccept": {
     "title": "Accept invite",

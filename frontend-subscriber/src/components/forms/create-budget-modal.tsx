@@ -127,16 +127,17 @@ export function CreateBudgetModal({ onClose, onSuccess, editBudget }: Props) {
     if (!isValid || submitting) return;
     setSubmitting(true);
     try {
-      const payloadItems: BudgetItem[] = validItems.map((it) => {
-        const quantity = parseNumber(it.quantity);
-        const unit_price = parseNumber(it.unit_price);
-        return {
-          description: it.description.trim(),
-          quantity,
-          unit_price,
-          total: quantity * unit_price,
-        };
-      });
+      // Server recomputes totals from quantity × unit_price (and applies
+      // discounts) inside computeItemsAndTotals — we DELIBERATELY don't
+      // send a precomputed `total` field. main.ts globally enables
+      // forbidNonWhitelisted=true, so an extra field on the nested
+      // BudgetItemDto would 400 the request — likely cause of Janete's
+      // May 26 "edit not saving" report.
+      const payloadItems: BudgetItem[] = validItems.map((it) => ({
+        description: it.description.trim(),
+        quantity: parseNumber(it.quantity),
+        unit_price: parseNumber(it.unit_price),
+      })) as BudgetItem[];
 
       const payload: Record<string, unknown> = {
         client_name: clientName.trim(),

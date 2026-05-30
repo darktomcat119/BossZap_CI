@@ -79,6 +79,14 @@ export const financialService = {
     return api.post<FinancialRecord>('/financial', data);
   },
 
+  /** Edit an existing financial record (Janete May 26 ask). */
+  async updateRecord(
+    id: string,
+    data: Partial<FinancialRecordCreate>,
+  ): Promise<ApiResponse<FinancialRecord>> {
+    return api.patch<FinancialRecord>(`/financial/${id}`, data);
+  },
+
   /** Delete a financial record permanently. */
   async deleteRecord(id: string): Promise<ApiResponse<void>> {
     return api.delete<void>(`/financial/${id}`);

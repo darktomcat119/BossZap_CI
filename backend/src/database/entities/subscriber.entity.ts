@@ -43,6 +43,20 @@ export class Subscriber {
   @Column({ type: 'varchar', length: 500, nullable: true })
   payment_methods: string | null;
 
+  // Brazilian payment fields (Janete May 26). PIX is the canonical
+  // pay-on-quote channel; CNPJ shows up on receipts and PDFs.
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  pix_key: string | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  pix_key_type: 'cpf' | 'cnpj' | 'phone' | 'email' | 'random' | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  bank_name: string | null;
+
+  @Column({ type: 'varchar', length: 18, nullable: true })
+  cnpj: string | null;
+
   @Column({ type: 'varchar', length: 100, nullable: true })
   signature_role: string | null;
 

@@ -9,6 +9,7 @@ import { WhatsappService } from '../../whatsapp/whatsapp.service';
 import { MediaService } from '../../whatsapp/media.service';
 import { WindowTrackerService } from '../../whatsapp/window-tracker.service';
 import { SubscribersService } from '../../subscribers/subscribers.service';
+import { TrialGuardService } from '../../subscribers/trial-guard.service';
 import { AccountService } from '../../account/account.service';
 import { WebhookMessage } from '../../whatsapp/dto/webhook.types';
 
@@ -34,6 +35,7 @@ export class InboundProcessor extends WorkerHost {
     private readonly media: MediaService,
     private readonly windowTracker: WindowTrackerService,
     private readonly subscribers: SubscribersService,
+    private readonly trialGuard: TrialGuardService,
     private readonly account: AccountService,
   ) {
     super();
@@ -79,6 +81,32 @@ export class InboundProcessor extends WorkerHost {
         });
         this.logger.log(
           `Blocked message from ${message.from} (status=${gate.status})`,
+        );
+        return;
+      }
+
+      // Trial gate (Janete May 26 cost-protection ask). Trial-expired
+      // OR trial-limit-exceeded accounts get a polite one-liner with a
+      // subscribe CTA; the orchestrator is skipped so the bot can't be
+      // abused to bleed AI/WhatsApp credits.
+      const trial = await this.trialGuard.getStatus(subscriberId);
+      const trialBlockReply: Partial<Record<typeof trial.state, string>> = {
+        trial_expired:
+          '⏰ Seu período de teste de 7 dias terminou. Pra continuar usando o BossZap, assine um plano em app.bosszap.com.br/profile — começa em R$ 29,90/mês. 🚀',
+        trial_limit_pdf: `📄 Você gerou os ${trial.pdf_limit} orçamentos liberados no teste. Pra desbloquear, assine um plano em app.bosszap.com.br/profile. 💪`,
+        trial_limit_message: `💬 Você atingiu o limite de mensagens do teste grátis. Assine em app.bosszap.com.br/profile pra continuar trocando ideia comigo. 🙌`,
+        trial_limit_ai: `🤖 O teste grátis usa a IA com limite — você bateu o teto. Pra liberar tudo, assine em app.bosszap.com.br/profile. ✨`,
+      };
+      const blockText = trialBlockReply[trial.state];
+      if (blockText) {
+        await this.whatsapp.sendText({
+          to: message.from,
+          text: blockText,
+          subscriberId,
+          priority: 'P2',
+        });
+        this.logger.log(
+          `Trial-gated message from ${message.from} (state=${trial.state})`,
         );
         return;
       }

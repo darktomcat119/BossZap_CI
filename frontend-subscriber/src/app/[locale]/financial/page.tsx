@@ -369,6 +369,15 @@ export default function FinancialPage() {
   // Transaction detail view
   const [recordToView, setRecordToView] = useState<FinancialRecord | null>(null);
 
+  // Inline edit modal (Janete May 26 ask — "Allow editing financial
+  // transactions").
+  const [recordToEdit, setRecordToEdit] = useState<FinancialRecord | null>(null);
+  const [editAmount, setEditAmount] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+  const [editType, setEditType] = useState<FinancialRecordType>('expense');
+  const [savingEdit, setSavingEdit] = useState(false);
+
   // Loading flags
   const [loadingCharts, setLoadingCharts] = useState(true);
   const [loadingTable, setLoadingTable] = useState(true);
@@ -469,6 +478,45 @@ export default function FinancialPage() {
       setDeletingRecord(false);
     }
   }, [recordToDelete, fetchRecords, fetchCharts, t]);
+
+  const saveRecordEdit = useCallback(async () => {
+    if (!recordToEdit) return;
+    const amount = parseFloat(editAmount.replace(',', '.'));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.error(t('amountInvalid') ?? 'Valor inválido.');
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      const res = await financialService.updateRecord(recordToEdit.id, {
+        amount,
+        description: editDescription.trim() || undefined,
+        category: editCategory.trim() || undefined,
+        type: editType,
+      });
+      if (res.success) {
+        toast.success(t('recordUpdated') ?? 'Atualizado!');
+        setRecordToEdit(null);
+        fetchRecords();
+        fetchCharts();
+      } else {
+        toast.error(res.error?.message ?? t('recordUpdateError') ?? 'Falha ao salvar.');
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('recordUpdateError') ?? 'Falha ao salvar.');
+    } finally {
+      setSavingEdit(false);
+    }
+  }, [
+    recordToEdit,
+    editAmount,
+    editDescription,
+    editCategory,
+    editType,
+    fetchRecords,
+    fetchCharts,
+    t,
+  ]);
 
   const handleExport = async () => {
     try {
@@ -705,16 +753,34 @@ export default function FinancialPage() {
                           {(parseFloat(String(rec.amount)) || 0).toFixed(2).replace(".", ",")}
                         </td>
                         <td className="px-3 py-3 text-right">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setRecordToDelete(rec);
-                            }}
-                            className="rounded-lg p-1.5 text-text-secondary transition-colors hover:bg-red-50 hover:text-red-500"
-                            title={t("recordDelete")}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                          <div className="flex justify-end gap-1">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRecordToEdit(rec);
+                                setEditAmount(
+                                  String(parseFloat(String(rec.amount)) || 0),
+                                );
+                                setEditDescription(rec.description ?? '');
+                                setEditCategory(rec.category ?? '');
+                                setEditType(rec.type as FinancialRecordType);
+                              }}
+                              className="rounded-lg p-1.5 text-text-secondary transition-colors hover:bg-info/10 hover:text-info"
+                              title={t("recordEdit") ?? "Editar"}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRecordToDelete(rec);
+                              }}
+                              className="rounded-lg p-1.5 text-text-secondary transition-colors hover:bg-danger/10 hover:text-danger"
+                              title={t("recordDelete")}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -881,6 +947,95 @@ export default function FinancialPage() {
                   className="rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-600 disabled:opacity-50"
                 >
                   {deletingRecord ? "..." : t("recordDelete")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {recordToEdit && (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-black/40"
+            onClick={() => !savingEdit && setRecordToEdit(null)}
+          />
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl">
+              <div className="flex items-start justify-between mb-4">
+                <h2 className="text-lg font-semibold text-text-primary">
+                  {t('recordEditTitle') ?? 'Editar transação'}
+                </h2>
+                <button
+                  onClick={() => !savingEdit && setRecordToEdit(null)}
+                  className="rounded-lg p-1 text-text-secondary hover:bg-border"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="space-y-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-text-secondary">
+                    {t('type') ?? 'Tipo'}
+                  </label>
+                  <select
+                    value={editType}
+                    onChange={(e) => setEditType(e.target.value as FinancialRecordType)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="income">{t('income')}</option>
+                    <option value="expense">{t('expense')}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-text-secondary">
+                    {t('amount')}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={editAmount}
+                    onChange={(e) => setEditAmount(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-text-secondary">
+                    {t('description') ?? 'Descrição'}
+                  </label>
+                  <input
+                    type="text"
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-text-secondary">
+                    {t('category')}
+                  </label>
+                  <input
+                    type="text"
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value)}
+                    placeholder={t('categoryPlaceholder') ?? 'Ex.: Conta de luz'}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  onClick={() => !savingEdit && setRecordToEdit(null)}
+                  className="rounded-lg border border-border bg-background px-4 py-2 text-sm text-text-secondary hover:bg-surface-elev"
+                >
+                  {t('cancel') ?? 'Cancelar'}
+                </button>
+                <button
+                  onClick={saveRecordEdit}
+                  disabled={savingEdit}
+                  className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {savingEdit ? '...' : t('save') ?? 'Salvar'}
                 </button>
               </div>
             </div>

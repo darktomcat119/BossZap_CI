@@ -11,6 +11,7 @@ import { TodayFocus } from "@/components/dashboard/today-focus";
 import { RevenueExpensesChart } from "@/components/charts/revenue-expenses-chart";
 import { FinancialRecordModal } from "@/components/forms/financial-record-modal";
 import { CreateBudgetModal } from "@/components/forms/create-budget-modal";
+import { TrialBanner } from "@/components/shared/trial-banner";
 import { financialService } from "@/services/financial.service";
 import { eventsService } from "@/services/events.service";
 import { budgetsService } from "@/services/budgets.service";
@@ -259,6 +260,24 @@ export default function DashboardPage() {
     }));
   });
 
+  // Budget creation refreshes the entire dashboard so the "open quotes"
+  // tile, pendingBudgets list, and revenue trend pillars all stay in
+  // sync. Janete May 26: "Created budgets are not updating the system"
+  // + "Dashboard values updating incorrectly in real time" — both root
+  // back to this missing subscription. We do a full refetch (vs. a
+  // local merge) because pendingBudgets order, totals, and trend lines
+  // would all need recomputation; the cost of one extra round-trip is
+  // negligible compared to risk of stale derived state.
+  useWebSocketEvent("budget:created", () => {
+    fetchData();
+  });
+
+  // Client edits (CRM photo, profile patch) also touch dashboard
+  // surfaces — refetch to keep avatars and counts honest.
+  useWebSocketEvent("client:updated", () => {
+    fetchData();
+  });
+
   const { summary, prevSummary, trend, events, transactions, pendingBudgets, loading, error } =
     state;
 
@@ -285,6 +304,11 @@ export default function DashboardPage() {
   return (
     <>
       <div className="p-3 md:p-6 lg:p-8">
+        {/* Trial / subscription banner — only renders for non-active
+            accounts (Janete May 26 ask: friendly trial reminder + hard
+            block when expired). */}
+        <TrialBanner />
+
         {/* Page header */}
         <div className="flex items-center justify-between">
           <div>

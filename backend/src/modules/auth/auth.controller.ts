@@ -16,12 +16,14 @@ import {
   ApiBearerAuth,
   ApiConsumes,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { IsOptional, IsString, MaxLength, IsIn } from 'class-validator';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { TrialGuardService } from '../subscribers/trial-guard.service';
 
 class UpdateProfileDto {
   @IsOptional()
@@ -47,14 +49,42 @@ class UpdateProfileDto {
   @IsString()
   @IsIn(['es', 'en', 'pt-BR'])
   preferred_language?: string;
+
+  // PIX/CNPJ/bank — Brazilian payment fields (Janete May 26 ask).
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  pix_key?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['cpf', 'cnpj', 'phone', 'email', 'random'])
+  pix_key_type?: 'cpf' | 'cnpj' | 'phone' | 'email' | 'random';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  bank_name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(18)
+  cnpj?: string;
 }
 
 @ApiTags('Auth - Subscriber')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly trialGuard: TrialGuardService,
+  ) {}
 
   @Post('register')
+  // Signup spam ceiling — 5/hour per IP. A bot trying to mass-create
+  // accounts to exhaust DB or whatsapp_business_profile slots will hit
+  // this; a legit user retrying once or twice is fine.
+  @Throttle({ default: { limit: 5, ttl: 60 * 60 * 1000 } })
   @ApiOperation({ summary: 'Register new subscriber' })
   async register(@Body() dto: RegisterDto) {
     return this.authService.registerSubscriber(
@@ -67,12 +97,18 @@ export class AuthController {
   }
 
   @Post('login')
+  // Brute-force ceiling. 10 attempts in 5 minutes — gives someone with
+  // a typo enough room without letting a script grind through password lists.
+  @Throttle({ default: { limit: 10, ttl: 5 * 60 * 1000 } })
   @ApiOperation({ summary: 'Subscriber login' })
   async login(@Body() dto: LoginDto) {
     return this.authService.loginSubscriber(dto.email, dto.password);
   }
 
   @Post('forgot-password')
+  // Reset-link / WhatsApp-message spam ceiling. Each call burns one
+  // WhatsApp send; 5/hour is enough for the rare legitimate case.
+  @Throttle({ default: { limit: 5, ttl: 60 * 60 * 1000 } })
   @ApiOperation({
     summary:
       'Request a password reset. Always returns success (no email-enumeration leak). When the email matches an account_user, a reset link is sent to the account\'s primary WhatsApp number.',
@@ -109,6 +145,17 @@ export class AuthController {
   @ApiOperation({ summary: 'Get current subscriber profile' })
   async getProfile(@Req() req: any) {
     return this.authService.getSubscriberProfile(req.user.id);
+  }
+
+  @Get('trial-status')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Subscription / trial state for the current account — drives the dashboard trial banner and "limit reached" UX.',
+  })
+  async getTrialStatus(@Req() req: any) {
+    return this.trialGuard.getStatus(req.user.id);
   }
 
   @Patch('profile')

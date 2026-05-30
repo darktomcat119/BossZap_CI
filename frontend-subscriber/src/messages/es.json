@@ -597,7 +597,19 @@
     "suspended": "Suspendida",
     "cancelled": "Cancelada",
     "manageSubscription": "Gestionar suscripción",
-    "noPayments": "Aún no hay pagos."
+    "noPayments": "Aún no hay pagos.",
+    "cnpj": "ID fiscal (CNPJ)",
+    "cnpjHint": "Opcional — aparece en presupuestos para clientes B2B.",
+    "financialSection": "Financiero",
+    "financialHint": "Tu clave PIX y datos bancarios aparecen automáticamente en los presupuestos para que el cliente pague.",
+    "pixKey": "Clave PIX",
+    "pixKeyPlaceholder": "CPF, CNPJ, teléfono, email o clave aleatoria",
+    "pixKeyType": "Tipo de clave",
+    "pixTypePhone": "Teléfono",
+    "pixTypeRandom": "Clave aleatoria",
+    "selectOption": "Seleccionar…",
+    "bankName": "Banco principal",
+    "bankPlaceholder": "Ej.: Nubank, Itaú, Banco do Brasil"
   },
   "team": {
     "title": "Equipo y dispositivos",
@@ -660,6 +672,17 @@
     "confirmLabel": "Confirmar contraseña",
     "submit": "Cambiar contraseña",
     "success": "¡Contraseña cambiada! Redirigiendo al login…"
+  },
+  "trial": {
+    "trialing": "Estás en período de prueba — {days, plural, =1 {1 día restante} other {{days} días restantes}}. {pdfUsed}/{pdfLimit} presupuestos usados.",
+    "limitPdf": "Usaste los {limit} presupuestos incluidos en la prueba gratis.",
+    "limitMessage": "Alcanzaste el límite de mensajes de la prueba gratis.",
+    "limitAi": "Alcanzaste el límite de IA de la prueba gratis.",
+    "limitCta": "Suscríbete a un plan para seguir generando presupuestos sin límites.",
+    "expiredTitle": "Tu prueba gratis terminó",
+    "expiredBody": "Suscríbete a un plan para seguir usando BossZap (presupuestos, agenda, finanzas, IA en WhatsApp). Desde R$ 29,90/mes.",
+    "subscribe": "Suscribirse ahora",
+    "subscribeNow": "Suscribirse ahora"
   },
   "inviteAccept": {
     "title": "Aceptar invitación",

@@ -1,5 +1,7 @@
 // ─── Subscriber / Profile ────────────────────────────────────────────────────
 
+export type PixKeyType = 'cpf' | 'cnpj' | 'phone' | 'email' | 'random';
+
 export interface SubscriberProfile {
   id: string;
   phone: string;
@@ -15,6 +17,11 @@ export interface SubscriberProfile {
   onboarding_completed_at: string | null;
   created_at: string;
   updated_at: string;
+  // PIX / CNPJ / bank — Brazilian payment fields (Janete May 26 ask).
+  pix_key: string | null;
+  pix_key_type: PixKeyType | null;
+  bank_name: string | null;
+  cnpj: string | null;
 }
 
 export interface Plan {
@@ -408,6 +415,32 @@ export interface ProfileUpdate {
   email?: string;
   address?: string;
   preferred_language?: string;
+  pix_key?: string;
+  pix_key_type?: PixKeyType;
+  bank_name?: string;
+  cnpj?: string;
+}
+
+// ─── Trial status (for the dashboard banner + limit UX) ──────────────────────
+
+export type TrialState =
+  | 'active'
+  | 'trialing'
+  | 'trial_limit_pdf'
+  | 'trial_limit_message'
+  | 'trial_limit_ai'
+  | 'trial_expired';
+
+export interface TrialStatus {
+  state: TrialState;
+  trial_ends_at: string | null;
+  days_left: number | null;
+  pdf_used: number;
+  pdf_limit: number;
+  message_used: number;
+  message_limit: number;
+  ai_call_used: number;
+  ai_call_limit: number;
 }
 
 // ─── WebSocket events ────────────────────────────────────────────────────────

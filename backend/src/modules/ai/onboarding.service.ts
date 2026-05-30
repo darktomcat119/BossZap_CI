@@ -97,6 +97,9 @@ export class OnboardingService {
       owner_name: this.cleanOptional(d.owner_name),
       email: this.cleanOptional(d.email),
       address: this.cleanOptional(d.address),
+      pix_key: this.cleanOptional(d.pix_key),
+      pix_key_type: this.cleanPixType(d.pix_key_type),
+      cnpj: this.cleanOptional(d.cnpj),
       status: 'active',
       onboarding_completed_at: new Date(),
     });
@@ -124,12 +127,26 @@ export class OnboardingService {
     if (!data) return;
     const update: Record<string, string | null> = {};
 
-    const optional = ['business_name', 'owner_name', 'email', 'address'];
+    const optional = [
+      'business_name',
+      'owner_name',
+      'email',
+      'address',
+      'pix_key',
+      'cnpj',
+    ];
     for (const key of optional) {
       if (data[key] !== undefined) {
         const cleaned = this.cleanOptional(data[key]);
         if (cleaned !== null) update[key] = cleaned;
       }
+    }
+    // pix_key_type is constrained to the cpf|cnpj|phone|email|random
+    // enum — sanitize separately so a junk value doesn't poison the
+    // column.
+    if (data.pix_key_type !== undefined) {
+      const t = this.cleanPixType(data.pix_key_type);
+      if (t !== null) update.pix_key_type = t;
     }
     if (data.preferred_language) {
       update.preferred_language = data.preferred_language;
@@ -178,6 +195,17 @@ export class OnboardingService {
     ]);
     if (skipMarkers.has(normalized)) return null;
     return trimmed;
+  }
+
+  private cleanPixType(
+    raw: string | null | undefined,
+  ): 'cpf' | 'cnpj' | 'phone' | 'email' | 'random' | null {
+    if (!raw) return null;
+    const normalized = String(raw).trim().toLowerCase();
+    if (['cpf', 'cnpj', 'phone', 'email', 'random'].includes(normalized)) {
+      return normalized as 'cpf' | 'cnpj' | 'phone' | 'email' | 'random';
+    }
+    return null;
   }
 
   private parseOnboardingResponse(raw: string): OnboardingGptResponse {

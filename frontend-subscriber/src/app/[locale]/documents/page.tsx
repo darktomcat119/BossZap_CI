@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { useWebSocketEvent } from "@/hooks/use-websocket";
 import { budgetsService } from "@/services/budgets.service";
 import { CreateBudgetModal } from "@/components/forms/create-budget-modal";
 import { BudgetHistoryModal } from "@/components/forms/budget-history-modal";
@@ -168,6 +169,14 @@ export default function DocumentsPage() {
   useEffect(() => {
     fetchDocuments();
   }, [fetchDocuments]);
+
+  // Live refresh when a budget is created elsewhere (WhatsApp/AI flow,
+  // dashboard quick-action, another tab). Janete May 26: "Created
+  // budgets are not updating the system" — the back-end was already
+  // emitting the event; the documents page just wasn't listening.
+  useWebSocketEvent("budget:created", () => {
+    fetchDocuments();
+  });
 
   // Reset to page 1 when filters change so we never land on a phantom page
   useEffect(() => {

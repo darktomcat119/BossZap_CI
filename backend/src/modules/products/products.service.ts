@@ -61,11 +61,77 @@ export class ProductsService {
   }
 
   /**
-   * Case-insensitive lookup by name. Used by the AI to resolve a budget
-   * line ("100kg de cimento") against the user's catalog before falling
-   * back to the LLM-extracted price.
+   * Resolve a budget-line description ("instalação de ar condicionado",
+   * "100kg de cimento") against the user's catalog so the AI can use
+   * the stored price instead of the LLM's guess.
+   *
+   * Three-tier match (Janete May 26 ask: "AI is not using registered
+   * products"). Falls through in order — first hit wins:
+   *
+   *   1. Exact (case-insensitive) — fastest, deterministic.
+   *   2. Accent-insensitive substring — handles "ar-condicionado" vs
+   *      "ar condicionado", "instalação" vs "instalacao", etc.
+   *   3. Trigram similarity ≥ 0.4 — catches reordered phrases and
+   *      typos ("ar condicionado instalar" → "instalação de ar
+   *      condicionado").
+   *
+   * Requires the `unaccent` and `pg_trgm` extensions (enabled in
+   * migration 1779100000000).
    */
   async findByName(
+    subscriberId: string,
+    name: string,
+  ): Promise<Product | null> {
+    const query = name.trim();
+    if (!query) return null;
+
+    // 1. Exact match.
+    const exact = await this.productRepo
+      .createQueryBuilder('p')
+      .where('p.subscriber_id = :subscriberId', { subscriberId })
+      .andWhere('LOWER(p.name) = LOWER(:name)', { name: query })
+      .andWhere('p.is_active = TRUE')
+      .getOne();
+    if (exact) return exact;
+
+    // 2. Accent-insensitive substring (either direction so "ar
+    // condicionado" matches "instalação de ar condicionado" AND vice
+    // versa).
+    const substring = await this.productRepo
+      .createQueryBuilder('p')
+      .where('p.subscriber_id = :subscriberId', { subscriberId })
+      .andWhere('p.is_active = TRUE')
+      .andWhere(
+        `(unaccent(LOWER(p.name)) LIKE '%' || unaccent(LOWER(:name)) || '%'
+          OR unaccent(LOWER(:name)) LIKE '%' || unaccent(LOWER(p.name)) || '%')`,
+        { name: query },
+      )
+      .orderBy('LENGTH(p.name)', 'ASC') // prefer the shortest match — usually the most specific
+      .getOne();
+    if (substring) return substring;
+
+    // 3. Trigram similarity. Tunable threshold; 0.4 catches reordered
+    // phrases without flooding on unrelated short words.
+    const fuzzy = await this.productRepo
+      .createQueryBuilder('p')
+      .where('p.subscriber_id = :subscriberId', { subscriberId })
+      .andWhere('p.is_active = TRUE')
+      .andWhere(
+        'similarity(unaccent(LOWER(p.name)), unaccent(LOWER(:name))) >= 0.4',
+        { name: query },
+      )
+      .orderBy('similarity(unaccent(LOWER(p.name)), unaccent(LOWER(:name)))', 'DESC')
+      .setParameter('name', query)
+      .getOne();
+    return fuzzy;
+  }
+
+  /**
+   * Strict, case-insensitive lookup. Used by create/update to detect
+   * a true duplicate name — we DON'T want fuzzy here because renaming
+   * "Cimento" to "Cimento 100kg" would falsely 409 on a substring hit.
+   */
+  async findExactByName(
     subscriberId: string,
     name: string,
   ): Promise<Product | null> {
@@ -81,7 +147,7 @@ export class ProductsService {
     subscriberId: string,
     data: CreateProductDto,
   ): Promise<Product> {
-    const existing = await this.findByName(subscriberId, data.name);
+    const existing = await this.findExactByName(subscriberId, data.name);
     if (existing) {
       throw new ConflictException('Já existe um produto com esse nome.');
     }
@@ -108,7 +174,7 @@ export class ProductsService {
     const product = await this.findById(subscriberId, productId);
 
     if (data.name !== undefined && data.name !== product.name) {
-      const conflict = await this.findByName(subscriberId, data.name);
+      const conflict = await this.findExactByName(subscriberId, data.name);
       if (conflict && conflict.id !== productId) {
         throw new ConflictException('Já existe um produto com esse nome.');
       }

@@ -113,6 +113,12 @@ export default function ProfilePage() {
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [language, setLanguage] = useState('pt-BR');
+  // Brazilian payment fields (Janete May 26 ask — PIX is the dominant
+  // pay-on-quote channel; CNPJ shows up on receipts and B2B PDFs).
+  const [pixKey, setPixKey] = useState('');
+  const [pixKeyType, setPixKeyType] = useState<'cpf' | 'cnpj' | 'phone' | 'email' | 'random' | ''>('');
+  const [bankName, setBankName] = useState('');
+  const [cnpj, setCnpj] = useState('');
 
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -186,6 +192,11 @@ export default function ProfilePage() {
     setPhone(user.phone ?? '');
     setAddress(user.address ?? '');
     setLanguage(user.preferred_language ?? 'pt-BR');
+    setPixKey(user.pix_key ?? '');
+    setPixKeyType((user.pix_key_type ?? '') as typeof pixKeyType);
+    setBankName(user.bank_name ?? '');
+    setCnpj(user.cnpj ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   // Fetch subscription + history once authenticated
@@ -247,7 +258,15 @@ export default function ProfilePage() {
       email,
       address,
       preferred_language: language,
+      // Always send Brazilian payment fields — empty strings are fine,
+      // backend treats them as "clear this field" via Partial<Subscriber>.
+      pix_key: pixKey,
+      bank_name: bankName,
+      cnpj,
     };
+    // pix_key_type is constrained — only include when set so we don't
+    // send an empty string that the DTO would reject.
+    if (pixKeyType) payload.pix_key_type = pixKeyType;
 
     try {
       const res = await profileService.updateProfile(payload);
@@ -261,7 +280,7 @@ export default function ProfilePage() {
     } finally {
       setSaving(false);
     }
-  }, [businessName, ownerName, email, address, language]);
+  }, [businessName, ownerName, email, address, language, pixKey, pixKeyType, bankName, cnpj]);
 
   // ── Loading state ────────────────────────────────────────
   if (loading) {
@@ -381,6 +400,78 @@ export default function ProfilePage() {
                     type="text"
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
+                    className={INPUT_CLASS}
+                  />
+                </div>
+
+                {/* CNPJ (optional — many MEIs only have CPF). */}
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-text-secondary">
+                    {t('cnpj') ?? 'CNPJ'}
+                  </label>
+                  <input
+                    type="text"
+                    value={cnpj}
+                    onChange={(e) => setCnpj(e.target.value)}
+                    placeholder="XX.XXX.XXX/XXXX-XX"
+                    className={INPUT_CLASS}
+                  />
+                  <p className="mt-1 text-xs text-text-muted">
+                    {t('cnpjHint') ?? 'Opcional — aparece em orçamentos para clientes B2B.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Pagamentos / Brazilian financial section — Janete May 26
+                ask. PIX is the dominant pay-on-quote channel in Brazil;
+                key+type+bank flow into the PDF automatically. */}
+            <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
+              <h2 className="text-lg font-semibold text-text-primary">
+                {t('financialSection') ?? 'Financeiro'}
+              </h2>
+              <p className="mt-1 text-sm text-text-secondary">
+                {t('financialHint') ?? 'Sua chave PIX e dados bancários aparecem automaticamente nos orçamentos para o cliente pagar.'}
+              </p>
+              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-text-secondary">
+                    {t('pixKey') ?? 'Chave PIX'}
+                  </label>
+                  <input
+                    type="text"
+                    value={pixKey}
+                    onChange={(e) => setPixKey(e.target.value)}
+                    placeholder={t('pixKeyPlaceholder') ?? 'CPF, CNPJ, telefone, email ou chave aleatória'}
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-text-secondary">
+                    {t('pixKeyType') ?? 'Tipo de chave'}
+                  </label>
+                  <select
+                    value={pixKeyType}
+                    onChange={(e) => setPixKeyType(e.target.value as typeof pixKeyType)}
+                    className={INPUT_CLASS}
+                  >
+                    <option value="">{t('selectOption') ?? 'Selecione…'}</option>
+                    <option value="cpf">CPF</option>
+                    <option value="cnpj">CNPJ</option>
+                    <option value="phone">{t('pixTypePhone') ?? 'Telefone'}</option>
+                    <option value="email">Email</option>
+                    <option value="random">{t('pixTypeRandom') ?? 'Chave aleatória'}</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1.5 block text-sm font-medium text-text-secondary">
+                    {t('bankName') ?? 'Banco principal'}
+                  </label>
+                  <input
+                    type="text"
+                    value={bankName}
+                    onChange={(e) => setBankName(e.target.value)}
+                    placeholder={t('bankPlaceholder') ?? 'Ex.: Nubank, Itaú, Banco do Brasil'}
                     className={INPUT_CLASS}
                   />
                 </div>

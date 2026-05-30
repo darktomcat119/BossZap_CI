@@ -8,13 +8,17 @@ import { PdfGeneratorService } from './pdf-generator.service';
 import { BudgetController } from './budget.controller';
 import { PublicBudgetController } from './public-budget.controller';
 import { WebsocketModule } from '../websocket/websocket.module';
+import { SubscribersModule } from '../subscribers/subscribers.module';
 
 @Module({
   // WebsocketModule provides EventsGateway so BudgetService can emit
-  // 'budget:created' after every budget save.
+  // 'budget:created' after every budget save. SubscribersModule
+  // provides TrialGuardService so PDF generation can be gated by
+  // free-trial limits.
   imports: [
     TypeOrmModule.forFeature([Budget, Subscriber, DocumentStatusLog]),
     WebsocketModule,
+    SubscribersModule,
   ],
   controllers: [BudgetController, PublicBudgetController],
   providers: [BudgetService, PdfGeneratorService],

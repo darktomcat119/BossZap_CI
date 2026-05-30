@@ -1,11 +1,21 @@
 import { api } from '@/lib/api';
 import type { ApiResponse } from '@/lib/api';
-import type { SubscriberProfile, ProfileUpdate } from '@/lib/types';
+import type {
+  SubscriberProfile,
+  ProfileUpdate,
+  TrialStatus,
+} from '@/lib/types';
 
 export const profileService = {
   /** Get the current subscriber's profile. */
   async getProfile(): Promise<ApiResponse<SubscriberProfile>> {
     return api.get<SubscriberProfile>('/auth/profile');
+  },
+
+  /** Trial state + limit usage — drives the dashboard banner and
+   * "limit reached" UX (Janete May 26 ask). */
+  async getTrialStatus(): Promise<ApiResponse<TrialStatus>> {
+    return api.get<TrialStatus>('/auth/trial-status');
   },
 
   /** Update profile fields (business name, email, address, etc.). */

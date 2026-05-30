@@ -597,7 +597,19 @@
     "suspended": "Suspensa",
     "cancelled": "Cancelada",
     "manageSubscription": "Gerenciar assinatura",
-    "noPayments": "Ainda não há pagamentos."
+    "noPayments": "Ainda não há pagamentos.",
+    "cnpj": "CNPJ",
+    "cnpjHint": "Opcional — aparece nos orçamentos para clientes empresariais.",
+    "financialSection": "Financeiro",
+    "financialHint": "Sua chave PIX e dados bancários aparecem automaticamente nos orçamentos para o cliente pagar.",
+    "pixKey": "Chave PIX",
+    "pixKeyPlaceholder": "CPF, CNPJ, telefone, e-mail ou chave aleatória",
+    "pixKeyType": "Tipo de chave",
+    "pixTypePhone": "Telefone",
+    "pixTypeRandom": "Chave aleatória",
+    "selectOption": "Selecione…",
+    "bankName": "Banco principal",
+    "bankPlaceholder": "Ex.: Nubank, Itaú, Banco do Brasil"
   },
   "team": {
     "title": "Equipe e dispositivos",
@@ -660,6 +672,17 @@
     "confirmLabel": "Confirmar senha",
     "submit": "Alterar senha",
     "success": "Senha alterada! Redirecionando pro login…"
+  },
+  "trial": {
+    "trialing": "Você está no período de teste — {days, plural, =1 {1 dia restante} other {{days} dias restantes}}. {pdfUsed}/{pdfLimit} orçamentos usados.",
+    "limitPdf": "Você usou os {limit} orçamentos liberados no teste grátis.",
+    "limitMessage": "Você atingiu o limite de mensagens do teste grátis.",
+    "limitAi": "Você atingiu o limite de IA do teste grátis.",
+    "limitCta": "Assine um plano pra continuar gerando orçamentos sem limites.",
+    "expiredTitle": "Seu teste grátis terminou",
+    "expiredBody": "Pra continuar usando o BossZap (orçamentos, agenda, financeiro, IA no WhatsApp), assine um plano. A partir de R$ 29,90/mês.",
+    "subscribe": "Assinar agora",
+    "subscribeNow": "Assinar agora"
   },
   "inviteAccept": {
     "title": "Aceitar convite",

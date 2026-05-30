@@ -16,4 +16,6 @@ next-env.d.ts
 /package.json
 /package-lock.json
 .env.production
+.env.production.bak.*
+.env.*.bak.*
 .claude/

@@ -18,9 +18,11 @@ import {
   ApiBearerAuth,
   ApiQuery,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { BudgetService } from './budget.service';
+import { TrialGuardService } from '../subscribers/trial-guard.service';
 import { CreateBudgetDto } from './dto/create-budget.dto';
 import { UpdateBudgetDto } from './dto/update-budget.dto';
 import { UpdateBudgetStatusDto } from './dto/update-budget-status.dto';
@@ -39,7 +41,10 @@ interface AuthenticatedUser {
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class BudgetController {
-  constructor(private readonly budgetService: BudgetService) {}
+  constructor(
+    private readonly budgetService: BudgetService,
+    private readonly trialGuard: TrialGuardService,
+  ) {}
 
   @Post()
   @ApiOperation({ summary: 'Create a budget or service order' })
@@ -229,14 +234,20 @@ export class BudgetController {
   }
 
   @Post(':id/pdf')
+  // Rate-limit PDF generation tightly — each call hits S3 + PDFKit
+  // and a tight loop here is the cheapest abuse vector against our
+  // infra budget. 10/min is comfortable for a human, painful for a bot.
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({
-    summary: 'Generate PDF and return download URL',
+    summary:
+      'Generate PDF and return download URL. Gated by TrialGuardService — trial accounts get 5 PDFs total; expired trials return 403 with subscribe CTA. Rate-limited 10/min.',
   })
   async generatePdf(
     @Req() req: Request,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     const user = req.user as AuthenticatedUser;
+    await this.trialGuard.assertPdfAllowed(user.id);
     const url = await this.budgetService.generatePdf(user.id, id);
     return { pdf_url: url };
   }

@@ -38,6 +38,9 @@ interface LabelSet {
   unitPrice: string;
   total: string;
   paymentMethods: string;
+  pixKey: string;
+  bank: string;
+  cnpj: string;
   subtotal: string;
   discount: string;
   grandTotal: string;
@@ -61,6 +64,9 @@ const TRANSLATIONS: Record<string, LabelSet> = {
     unitPrice: 'Unitário',
     total: 'Total',
     paymentMethods: 'Forma de pagamento',
+    pixKey: 'Chave PIX',
+    bank: 'Banco',
+    cnpj: 'CNPJ',
     subtotal: 'Valor total',
     discount: 'Desconto',
     grandTotal: 'Total Geral',
@@ -82,6 +88,9 @@ const TRANSLATIONS: Record<string, LabelSet> = {
     unitPrice: 'Unitario',
     total: 'Total',
     paymentMethods: 'Forma de pago',
+    pixKey: 'Llave PIX',
+    bank: 'Banco',
+    cnpj: 'CNPJ',
     subtotal: 'Subtotal',
     discount: 'Descuento',
     grandTotal: 'Total General',
@@ -103,6 +112,9 @@ const TRANSLATIONS: Record<string, LabelSet> = {
     unitPrice: 'Unit',
     total: 'Total',
     paymentMethods: 'Payment methods',
+    pixKey: 'PIX key',
+    bank: 'Bank',
+    cnpj: 'Tax ID (CNPJ)',
     subtotal: 'Subtotal',
     discount: 'Discount',
     grandTotal: 'Grand Total',
@@ -535,6 +547,37 @@ export class PdfGeneratorService {
     const methods = this.resolvePaymentMethods(subscriber.payment_methods);
     for (const method of methods) {
       doc.text(`- ${method}`, PAGE_MARGIN, yLeft);
+      yLeft = doc.y + 1;
+    }
+
+    // PIX key + bank + CNPJ (Janete May 26 ask — PIX is the dominant
+    // pay-on-quote channel in Brazil; CNPJ shows up on receipts and
+    // is required by many B2B customers). Each line only renders when
+    // the subscriber has filled the field — keeps PDFs clean for users
+    // who haven't completed that profile section yet.
+    if (subscriber.pix_key) {
+      yLeft += 4;
+      doc
+        .font('Helvetica-BoldOblique')
+        .text(`${labels.pixKey}:`, PAGE_MARGIN, yLeft, { continued: true })
+        .font('Helvetica-Oblique')
+        .text(` ${subscriber.pix_key}`);
+      yLeft = doc.y + 1;
+    }
+    if (subscriber.bank_name) {
+      doc
+        .font('Helvetica-BoldOblique')
+        .text(`${labels.bank}:`, PAGE_MARGIN, yLeft, { continued: true })
+        .font('Helvetica-Oblique')
+        .text(` ${subscriber.bank_name}`);
+      yLeft = doc.y + 1;
+    }
+    if (subscriber.cnpj) {
+      doc
+        .font('Helvetica-BoldOblique')
+        .text(`${labels.cnpj}:`, PAGE_MARGIN, yLeft, { continued: true })
+        .font('Helvetica-Oblique')
+        .text(` ${subscriber.cnpj}`);
       yLeft = doc.y + 1;
     }
 
